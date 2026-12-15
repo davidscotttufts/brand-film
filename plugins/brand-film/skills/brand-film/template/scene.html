@@ -117,8 +117,12 @@
 
 <!-- The graphics kit (counters, bar and line charts, title cards with specs,
      lower thirds, typing, clips): lib/gfx.js, see references/scene-contract.md.
-     A film with clips loads clips/manifest.js (npm run clips) before it. -->
+     A film with clips loads clips/manifest.js (npm run clips) before it.
+     The motion library (canvas scenes, transitions, camera moves, easing,
+     typed blocks, chapters): lib/motion.js, see references/motion.md. A film
+     that moves on its music loads beats.js (npm run beats) before it. -->
 <script src="lib/gfx.js"></script>
+<script src="lib/motion.js"></script>
 <script>
 // The shapes this scene lays out for (film.json `aspects` may use any of them).
 const ASPECTS = ['16:9', '9:16', '1:1'];

@@ -24,6 +24,8 @@ by frame and the bundled ffmpeg encodes it. Scaffolded by the
 | `shots.mjs`, `study.mjs` | a video's shots and contact sheet; a brand's existing videos measured |
 | `blender/turntable.py` | a 3D clip in the brand's accent (Blender) |
 | `lib/gfx.js` | the graphics kit the scene uses: counters, charts, title cards, lower thirds, typing, clips |
+| `lib/motion.js` | the motion library: canvas scenes, transitions, camera moves, beat sync, typed blocks (`npm run motion -- sheet` shows them all) |
+| `beats.js` | the score's beats and the narrator's pauses, written by `npm run beats` (only if the scene moves on them) |
 | `render.mjs` | writes `out/<basename>.mp4`, the poster, `.en.vtt` captions and a `.report.json`, and verifies the file |
 | `preview.mjs` | single frames (`npm run preview -- 12.5 60`) or a contact sheet (`npm run sheet`) |
 | `doctor.mjs` | checks Node, the packages, Chrome and the ElevenLabs sign-in |
@@ -42,8 +44,11 @@ npm run narrate            # voices only changed takes, and listens to each
                            #   (or: npm run narrate -- --recorded vo.m4a, a person's own read)
 npm run music              # only recomposes when music.json changes
 npm run sfx
+npm run beats              # only if the scene moves on the music or the voice's pauses
 npm run sheet              # review frames before the long render
+npm run motion -- reading  # is every on-screen text up long enough to read?
 npm run render             # every shape in film.json aspects, its cut-downs, out/<basename>.publish.json
+npm run player             # the film as an offline page: chapters, keys, details (optional)
 npm run lesson -- sound "Music 2 dB lower"   # after review: what the next film should know
 ```
 

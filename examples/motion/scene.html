@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Motion sampler</title>
+<!-- The motion sampler: five scenes of the motion library (lib/motion.js,
+     references/motion.md) joined by four transitions, with a camera move, a
+     counter, a chart, typed blocks and an end burst, in the brand's tokens.
+     Every cut lands on a beat of beats.js (npm run beats -- --bpm 100), and
+     every sound effect is cued on a visible event with GFX.cue. One timeline,
+     three shapes: 16:9, 9:16 and 1:1. ?reduced=1 renders it with reduced
+     motion. npm run player opens it with chapters and a detail branch. -->
+<link rel="stylesheet" href="brand-tokens.css">
+<style>
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--video-stage);
+           font-family: var(--video-font-body); color: var(--video-stage-text); }
+  [data-aspect="9x16"] { --video-margin: 72px; }
+  [data-aspect="9x16"] #stage { width: 1080px; height: 1920px; }
+  [data-aspect="1x1"] { --video-margin: 72px; }
+  [data-aspect="1x1"] #stage { width: 1080px; height: 1080px; }
+  #stage em { font-style: normal; color: var(--video-accent-on-stage); }
+  .layer { position: absolute; inset: 0; overflow: hidden; background: var(--video-stage); }
+  .layer.paper { background: var(--video-card); color: var(--video-card-text); }
+  .abs { position: absolute; }
+  .label { left: var(--video-margin); top: 108px; font-family: var(--video-font-label); font-size: var(--video-size-mono-label-max);
+           letter-spacing: 0.04em; color: var(--video-stage-muted); display: flex; gap: 18px; }
+  .label b { color: var(--video-accent-on-stage); font-weight: 500; }
+  .title { left: var(--video-margin); right: var(--video-margin); top: 150px; font-family: var(--video-font-headline); font-size: var(--video-size-scene-title);
+           font-weight: 700; line-height: 1.05; letter-spacing: -0.02em; }
+  [data-aspect="9x16"] .label { top: 300px; } [data-aspect="9x16"] .title { top: 350px; }
+  [data-aspect="1x1"] .label { top: 80px; } [data-aspect="1x1"] .title { top: 124px; }
+  .full { inset: 0; }
+
+  /* The canvas boxes: a scene's canvas fills its box. Design scenes (the chart) keep 16:9. */
+  #statBox { left: var(--video-margin); right: var(--video-margin); top: 320px; bottom: 120px; }
+  [data-aspect="9x16"] #statBox { top: 560px; bottom: 420px; }
+  [data-aspect="1x1"] #statBox { top: 300px; bottom: 80px; }
+  #chartBox { left: 0; top: 0; width: 1920px; height: 1080px; }
+  [data-aspect="9x16"] #chartBox { width: 1080px; height: 608px; top: 656px; }
+  [data-aspect="1x1"] #chartBox { width: 1080px; height: 608px; top: 236px; }
+  #blocks { left: var(--video-margin); right: var(--video-margin); top: 330px; height: 560px; }
+  [data-aspect="9x16"] #blocks { top: 560px; height: 900px; }
+  [data-aspect="1x1"] #blocks { top: 300px; height: 600px; }
+  #meter { left: var(--video-margin); right: var(--video-margin); bottom: 64px; height: 56px; }
+  [data-aspect="9x16"] #meter { bottom: 380px; }
+  [data-aspect="1x1"] #meter { bottom: 48px; height: 40px; }
+  #pulse { right: var(--video-margin); top: 112px; width: 22px; height: 22px; border-radius: 50%; background: var(--video-accent-on-stage); }
+  [data-aspect="9x16"] #pulse { top: 304px; } [data-aspect="1x1"] #pulse { top: 84px; }
+  #endLine { left: var(--video-margin); right: var(--video-margin); top: 108px; text-align: center; font-family: var(--video-font-label);
+             font-size: var(--video-size-mono-label-max); color: var(--video-stage-muted); }
+  [data-aspect="9x16"] #endLine { top: 300px; } [data-aspect="1x1"] #endLine { top: 80px; }
+
+  /* The detail branch (player only): three layers under a parallax camera. */
+  #branch .plane { position: absolute; left: 10%; right: 10%; border-radius: 18px; }
+  #branch .p0 { top: 22%; height: 56%; background: var(--video-stage-rule); }
+  #branch .p1 { top: 34%; height: 32%; left: 20%; right: 20%; background: var(--video-card); }
+  #branch .p2 { top: 44%; height: 12%; left: 32%; right: 32%; background: var(--video-accent); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- 1: the mark assembles -->
+  <div class="layer" id="L0">
+    <div class="abs full" id="tilesBox"></div>
+    <div class="abs label"><b>01</b><span data-i18n="l0-label">· a canvas scene</span></div>
+  </div>
+
+  <!-- 2: a counter that lands, under a slow push-in -->
+  <div class="layer" id="L1">
+    <div class="abs label"><b>02</b><span data-i18n="l1-label">· counters that land</span></div>
+    <div class="abs title" data-i18n="l1-title" data-fit>Exact, <em>every frame.</em></div>
+    <div class="abs" id="pulse"></div>
+    <div class="abs" id="statBox"></div>
+  </div>
+
+  <!-- 3: an annotated chart, on paper -->
+  <div class="layer paper" id="L2">
+    <div class="abs" id="chartBox"></div>
+  </div>
+
+  <!-- 4: typed blocks over the music's level -->
+  <div class="layer" id="L3">
+    <div class="abs label"><b>04</b><span data-i18n="l3-label">· typed blocks</span></div>
+    <div class="abs title" data-i18n="l3-title" data-fit>Data in, <em>a scene out.</em></div>
+    <div class="abs" id="blocks"></div>
+    <div class="abs" id="meter"></div>
+  </div>
+
+  <!-- 5: the end burst -->
+  <div class="layer" id="L4">
+    <div class="abs full" id="burstBox"></div>
+    <div class="abs" id="endLine">npm run motion -- list</div>
+  </div>
+
+  <!-- A detail branch: only the player shows it (Enter during chapter 2). -->
+  <div class="layer" id="branch" style="visibility:hidden">
+    <div class="abs label"><b>02a</b><span>· a parallax camera</span></div>
+    <div class="plane p0"></div><div class="plane p1"></div><div class="plane p2"></div>
+  </div>
+</div>
+
+<script src="lib/gfx.js"></script>
+<script src="beats.js"></script>
+<script src="lib/motion.js"></script>
+<script>
+const ASPECTS = ['16:9', '9:16', '1:1'];
+const ASPECT = new URLSearchParams(location.search).get('aspect') || '16x9';
+document.documentElement.dataset.aspect = ASPECT;
+
+const DURATION = 40.0;
+const FPS = 30;
+const POSTER_T = 5.4; // the assembled mark
+
+// Shrink a single line that would overflow the safe width (a translation, a narrow shape).
+function fitText() {
+  const max = document.getElementById('stage').clientWidth - 2 * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--video-margin')) || 160);
+  for (const el of document.querySelectorAll('[data-fit]')) {
+    el.style.fontSize = '';
+    const d = el.style.display; el.style.display = 'inline-block';
+    const w = el.scrollWidth; el.style.display = d;
+    if (w > max) el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * max / w).toFixed(1)}px`;
+  }
+}
+fitText();
+window.I18N_MISSING = [];
+
+const $ = (id) => document.getElementById(id);
+
+// Cuts on the beat: each transition's cut (its midpoint, or a pixel effect's
+// covered frame) is moved to the first beat at or after the planned time.
+const onCut = (id, planned, d) => { const info = GFX.transition.info(id), len = d ?? info.seconds; return { id, d: len, at: +(GFX.beat.onBeat(planned) - info.cut * len).toFixed(3) }; };
+const STEPS = [
+  { ...onCut('whip-pan', 6.4, 0.8), params: { direction: 'left' } },
+  { ...onCut('iris', 14.0) },
+  { ...onCut('clip-wipe', 22.4, 0.8), params: { direction: 'right' } },
+  { ...onCut('portal', 30.0, 0.9), params: { focus: { x: 0.5, y: 0.5 } } },
+];
+const cuts = STEPS.map((s) => s.at + GFX.transition.info(s.id).cut * s.d);
+const chain = GFX.transition.chain([$('L0'), $('L1'), $('L2'), $('L3'), $('L4')], STEPS);
+
+// The parts. Each plays inside its scene's window and holds its last frame after.
+const tiles = GFX.scene($('tilesBox'), 'logo-tiles', { name: 'brand-film', cols: 4, rows: 4, seed: 7, pattern: { kind: 'gradient' } }, { at: 0.2, until: cuts[0] - 0.4 });
+const stat = GFX.scene($('statBox'), 'stat-counter', { counter: { to: 24, easing: 'ease-out-expo', suffix: ' scenes' }, label: 'Canvas scenes, each drawn in the brand' }, { at: cuts[0] + 0.4, until: cuts[0] + 5.2 });
+const push = GFX.camera($('statBox'), 'push-in', { at: cuts[0], until: cuts[1], focus: { x: 0.08, y: 0.3, width: 0.62, height: 0.4 }, intensity: 'subtle' });
+const chart = GFX.scene($('chartBox'), 'annotated-chart', {
+  seed: 3, kicker: 'The library', title: 'Transitions, by kind',
+  chart: { kind: 'bar', units: 'Transitions', source: 'npm run motion -- list', axisMin: 0, axisMax: 12, rows: [{ label: 'Camera', value: 3 }, { label: 'Reveal', value: 2 }, { label: 'Pixel', value: 10 }] },
+  highlight: { rowLabel: 'Pixel', note: 'Drawn in your brand' },
+}, { at: cuts[1] + 0.3, until: cuts[2] - 0.6, ground: 'card' });
+const blocks = GFX.blocks($('blocks'), [
+  { id: 'moves', kind: 'stat', value: 16, label: 'camera moves, from a push-in to an orbit' },
+  { id: 'rules', kind: 'checklist', items: ['A pure function of time', 'Only the brand’s tokens', '16:9, 9:16 and 1:1'] },
+  { id: 'same', kind: 'callout', text: 'Render it twice: the same frames.' },
+], { at: cuts[2] + 0.6, stagger: 1.2 });
+const meter = GFX.beat.meter($('meter'), { bars: 32 });
+const burst = GFX.scene($('burstBox'), 'confetti', { seed: 4, count: 160, label: 'Made in code.' }, { at: cuts[3] + 0.2, until: DURATION - 1.2 });
+
+// Chapters and a detail branch, for the player (npm run player).
+const ends = STEPS.map((s) => s.at + s.d); // a chapter starts once its transition has finished
+const CHAPTERS = [
+  { at: 0, title: 'A canvas scene' }, { at: ends[0], title: 'Counters that land' }, { at: ends[1], title: 'A chart with a point' },
+  { at: ends[2], title: 'Typed blocks' }, { at: ends[3], title: 'Made in code' },
+];
+const BRANCHES = [{ id: 'camera', label: 'See a parallax camera', from: [ends[0], STEPS[1].at], d: 6 }];
+const planes = [...document.querySelectorAll('#branch .plane')];
+const parallax = GFX.camera(planes, 'parallax', { at: 0, until: 6, factors: [0.35, 0.8, 1.6], travel: 0.08 });
+function renderBranch(id, t) {
+  render(cuts[0] + 3); // the film holds still behind the detail
+  $('branch').style.visibility = 'visible';
+  $('branch').style.zIndex = '40';
+  parallax(t);
+}
+
+// On-screen captions, used only when the film renders without narration.
+const CAPTIONS = [
+  [0.8, 5.4, 'A mark assembles, tile by tile.'],
+  [cuts[0] + 0.4, cuts[0] + 5.6, 'Counters land exactly on their value.'],
+  [cuts[1] + 0.8, cuts[1] + 6.6, 'Charts draw on, and a pencil makes the point.'],
+  [cuts[2] + 0.6, cuts[2] + 6.4, 'Typed blocks lay themselves out for any shape.'],
+  [cuts[3] + 0.6, DURATION - 1.0, 'Every frame, made in code.'],
+];
+
+// Sound: every effect on something the viewer sees change.
+const SFX = [
+  GFX.cue(tiles, 'landed', 'chime', -22),
+  ...STEPS.map((_, i) => GFX.cue(chain, `${i + 1}:start`, 'sweep', -24)),
+  GFX.cue(stat, 'land', 'chime', -20),
+  ...blocks.events.map((e) => [e.t, 'pop', -24]),
+  GFX.cue(burst, 'burst', 'chime', -18),
+].sort((a, b) => a[0] - b[0]);
+
+function render(t) {
+  $('branch').style.visibility = 'hidden';
+  chain(t);
+  tiles(t); stat(t); push(t); chart(t); blocks(t); meter(t); burst(t);
+  // The accent dot breathes on the beat.
+  const k = GFX.beat.pulse(t, { decay: 0.35 });
+  $('pulse').style.transform = `scale(${(1 + 0.6 * k).toFixed(3)})`;
+  $('pulse').style.opacity = (0.55 + 0.45 * k).toFixed(3);
+}
+
+Object.assign(window, { DURATION, FPS, CAPTIONS, POSTER_T, SFX, ASPECTS, CHAPTERS, BRANCHES, renderBranch, render });
+const q = new URLSearchParams(location.search).get('t');
+if (q !== null) render(parseFloat(q));
+else { const t0 = performance.now(); (function loop() { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); })(); }
+</script>
+</body>
+</html>

@@ -26,7 +26,7 @@ jobs:
         run: |
           mkdir -p _site
           cp docs/* _site/
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'how-it-works*' --pattern 'short*' --dir _site
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'how-it-works*' --pattern 'short*' --pattern 'motion*' --dir _site
           ls -la _site
       - uses: actions/upload-pages-artifact@v3
         with:
