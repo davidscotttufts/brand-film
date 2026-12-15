@@ -122,7 +122,7 @@ async function bundle(engine, dir, outfile) {
     plugins: [{ name: 'one-engine-one-three', setup(b) {
       b.onResolve({ filter: /^openflow3d(\/|$)/ }, (a) => { const e = exp[`.${a.path.slice('openflow3d'.length)}`]; return { path: join(engine.dir, e.import) }; });
       b.onResolve({ filter: /(^three\/webgpu|USDZExporter\.js|KTX2Loader\.js|DRACOLoader\.js)$/ }, (a) => ({ path: Object.keys(stub).find((k) => a.path.endsWith(k)), namespace: 'stub' }));
-      b.onResolve({ filter: /^three(\/|$)/ }, (a) => ({ path: a.path === 'three' ? join(three, 'build/three.module.js') : join(three, a.path.slice(6)) }));
+      b.onResolve({ filter: /^three(\/|$)/ }, (a) => ({ path: a.path === 'three' ? join(three, 'build/three.module.js') : join(three, a.path.slice(6).replace(/^addons\//, 'examples/jsm/')) }));
       b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: stub[a.path], loader: 'js' }));
     } }],
   });
