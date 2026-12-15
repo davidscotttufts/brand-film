@@ -1,0 +1,275 @@
+{
+ "stat-counter": [
+  "151a52e9f2035a81",
+  "ac186ad30ff0fbf9",
+  "c0a4e63f0ec170f9",
+  "9a643e8f01c966e4",
+  "9a643e8f01c966e4"
+ ],
+ "keynote-stage": [
+  "c62e0d7e1d2bb34e",
+  "73086e830cd6adff",
+  "b91ac878427e3d02",
+  "959d4c2112359a3c",
+  "09252c4043f7f6d9"
+ ],
+ "keynote-digits": [
+  "6a36d269bd93cb61",
+  "51600edb1f07ff86",
+  "9800f3be32a460c4",
+  "84e6fc1efc21e04f",
+  "561ee06a593f1d43"
+ ],
+ "keynote-caret": [
+  "5e1cc36c8b52ba49",
+  "d1e6eb61488678aa",
+  "30621ca5efba92c7",
+  "bea597d5c83ff77a",
+  "e8fbc9c1131e3378"
+ ],
+ "swiss-grid": [
+  "f1104899dd412206",
+  "450972444afd3b5f",
+  "0391c2c2f97b33c8",
+  "4fa5a84760212d60",
+  "4fa5a84760212d60"
+ ],
+ "shape-morph": [
+  "845b3d1f9289d514",
+  "53a289af8bed7f5a",
+  "7637f50f490e4384",
+  "bc8921ef65d7ce45",
+  "f9d7a8f21b4a24e0"
+ ],
+ "draw-on": [
+  "8f75a584eaa3da4d",
+  "7b525f7d2d4be4a5",
+  "27ec26cc45926fac",
+  "56af457900ef468a",
+  "1356b0c566af6d84"
+ ],
+ "annotated-chart": [
+  "86d5b03129ea80ea",
+  "6698156b0baf91ce",
+  "132d5aed148b0acd",
+  "50039c09e02f4c80",
+  "50039c09e02f4c80"
+ ],
+ "iso-process": [
+  "0c0ebd3b8fb43e53",
+  "3472913eb863b3f2",
+  "58906f7cc679c90f",
+  "eaef22b756e3151a",
+  "604f025b445f91e5"
+ ],
+ "physics-bars": [
+  "a7976457e5dfeb57",
+  "c5c75928cc596b99",
+  "5e81eb2b36c76274",
+  "5e81eb2b36c76274",
+  "5e81eb2b36c76274"
+ ],
+ "logo-tiles": [
+  "3188427a8ac296cb",
+  "ecbb3cc2178c50ce",
+  "2bbd17f3d3d6582b",
+  "4c9fa22b9089ce9a",
+  "4c9fa22b9089ce9a"
+ ],
+ "confetti": [
+  "67d88450b0657ab0",
+  "faf55e0b82ab13e6",
+  "94bf078a3be280f3",
+  "ade65fd6847f568e",
+  "7411293553f59fa4"
+ ],
+ "hero-object": [
+  "f0399222f173c4e8",
+  "1fe709c847cd920a",
+  "e2a4b5a5338a4df1",
+  "e8be77eb526363df",
+  "a994d93d2612b0cf"
+ ],
+ "paper-card": [
+  "37d71b1dd56e681e",
+  "248de0ad63cd6ad5",
+  "fc79f2bb9d5d46e0",
+  "186c39b7dc66807d",
+  "cbb4e0403f27ed23"
+ ],
+ "iso-card": [
+  "66cbff7ea7667c90",
+  "93b62874a67fa7ef",
+  "b51216345e7b8a30",
+  "898bbf86f5ee81c7",
+  "898bbf86f5ee81c7"
+ ],
+ "bubble-card": [
+  "3f864f8e7ec13be8",
+  "1fb499e9de4fa49a",
+  "a5b0c17fc498a350",
+  "54429af3b1aeac2e",
+  "c11cde648309e309"
+ ],
+ "pixel-confetti": [
+  "ab028e7876cab5c7",
+  "1d95f5037c395fbe",
+  "54336b69f6cb1370",
+  "835a8971b9265c1b",
+  "4f53cda18c2baa0c"
+ ],
+ "achievement": [
+  "4c2947dce5ecaf39",
+  "1bbaa874383d45f9",
+  "2f9d96737fdcc1dd",
+  "8a7b38e822b43da6",
+  "4f53cda18c2baa0c"
+ ],
+ "coin-collect": [
+  "e22eefb317c16128",
+  "797f3a5e95a0de5c",
+  "0ba8b96e687b33e0",
+  "7dbf1faf5d55f6c0",
+  "4f53cda18c2baa0c"
+ ],
+ "quest-complete": [
+  "2a945f3172ca74b6",
+  "62f62ac267d84ad8",
+  "28f03c4026c47de8",
+  "579702c8d84585db",
+  "4f53cda18c2baa0c"
+ ],
+ "fireflies": [
+  "01354ba224994b16",
+  "bdfc47125e435b89",
+  "9938cd7e4ff5ab4e",
+  "9cc6aa894a0616a1",
+  "01354ba224994b16"
+ ],
+ "aurora": [
+  "df4322df3ce17f2a",
+  "327f5ecac1cf85a1",
+  "cb58ae2a455f6573",
+  "34ab4fb6e6728c1b",
+  "df4322df3ce17f2a"
+ ],
+ "cherry-blossoms": [
+  "de1da16f06a64acc",
+  "7616f85dc78a3050",
+  "8c9e92d64e6330e6",
+  "161b809b4c4fca9e",
+  "de1da16f06a64acc"
+ ],
+ "clouds": [
+  "9f4f60d78bd139d5",
+  "1d8e98daf1a5f6e7",
+  "62002a3d0dbd38a3",
+  "a7142d3f9cb8e1a9",
+  "9f4f60d78bd139d5"
+ ],
+ "whip-pan": [
+  "d94c396182998da9",
+  "0dfb5bd0f58fc57d",
+  "fc07bb829042acaf",
+  "678f81e08bc30d48",
+  "e31134af844d5a28"
+ ],
+ "push-through": [
+  "12383f7d4c137fc6",
+  "c9fbe13f7e5176f6",
+  "e5b8dd5068ef6120",
+  "cb10360f381bab48",
+  "eb9a06d164c833fc"
+ ],
+ "portal": [
+  "8c2c696ae5662e66",
+  "dbdd8bebd6cd638f",
+  "6f5f3897ad836e0f",
+  "b63dcee5983efcd7",
+  "a66cb8cfbfedfb49"
+ ],
+ "clip-wipe": [
+  "78a8ccdaaa7585b6",
+  "913930f69661e4a6",
+  "435078b489a8cb7c",
+  "2abe23848adad5b2",
+  "76929ad22d65b43c"
+ ],
+ "light-sweep": [
+  "af95cf5a060d758e",
+  "c03f60dbcb2ed931",
+  "c507c98a8470c93a",
+  "a914a65834fd84b2",
+  "76929ad22d65b43c"
+ ],
+ "iris": [
+  "3bc58da449c1e7ae",
+  "b976ae01d676db4c",
+  "988944c5a589a119",
+  "4d8c4022507f4bb7",
+  "18217dff21e0ec3b"
+ ],
+ "star-iris": [
+  "3bc58da449c1e7ae",
+  "a2414b531f2597c8",
+  "5c4b4bbb57118c5f",
+  "61830551670c82ee",
+  "18217dff21e0ec3b"
+ ],
+ "blinds": [
+  "3bc58da449c1e7ae",
+  "91d93faa4a4f0ef2",
+  "35513e80c8726dd7",
+  "0568063dd20d518e",
+  "18217dff21e0ec3b"
+ ],
+ "diamond": [
+  "3bc58da449c1e7ae",
+  "03905b7d6f603eb2",
+  "d1d9b413c8a2cd9b",
+  "2a162ca010b71f42",
+  "18217dff21e0ec3b"
+ ],
+ "dissolve": [
+  "3bc58da449c1e7ae",
+  "1f7743cd6f053574",
+  "35513e80c8726dd7",
+  "a2932e10110ffd42",
+  "18217dff21e0ec3b"
+ ],
+ "crt-off": [
+  "3bc58da449c1e7ae",
+  "b7c8a48d5342405e",
+  "35513e80c8726dd7",
+  "4191198cfdc124eb",
+  "18217dff21e0ec3b"
+ ],
+ "glitch": [
+  "3bc58da449c1e7ae",
+  "8fe4afc39dccc073",
+  "17d421f075bcab48",
+  "b85edf6185c4420f",
+  "18217dff21e0ec3b"
+ ],
+ "slash": [
+  "3bc58da449c1e7ae",
+  "7c4c91130a1891dd",
+  "b0be19b6d227ff2f",
+  "f50f56a1ca40c113",
+  "18217dff21e0ec3b"
+ ],
+ "shatter": [
+  "3bc58da449c1e7ae",
+  "8039262b5b86b03d",
+  "50fef6179170e137",
+  "e520d3eec22bd622",
+  "18217dff21e0ec3b"
+ ],
+ "burn-away": [
+  "3bc58da449c1e7ae",
+  "5db4fb0b8f826bc3",
+  "55dd15f45495e4fe",
+  "789d41d34c7e7ddb",
+  "18217dff21e0ec3b"
+ ]
+}

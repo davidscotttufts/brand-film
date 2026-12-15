@@ -109,3 +109,19 @@ ex="$root/examples/how-it-works"
 (cd "$ex" && npm install --silent && node tokens.mjs --check && node lint.mjs && node sfx.mjs && node render.mjs)
 check "$ex" how-it-works 1440
 test -s "$ex/out/how-it-works.fr.vtt"   # the captions-only language, written by the base render
+
+# The motion sampler: the canvas scenes, transitions, camera and blocks in a
+# real browser, then the motion checks and the player built from the render.
+# One shape here; the template above already renders two.
+mo="$root/examples/motion"
+cp -R "$mo" "$tmp/motion" && rm -rf "$tmp/motion/node_modules" "$tmp/motion/out" "$tmp/motion/preview"
+(cd "$tmp/motion" && npm install --silent && node tokens.mjs --check && node lint.mjs && node sfx.mjs \
+  && node -e 'const fs = require("fs"); const f = JSON.parse(fs.readFileSync("film.json", "utf8")); f.aspects = ["16:9"]; fs.writeFileSync("film.json", JSON.stringify(f));' \
+  && node beats.mjs --bpm 100 --offset 0.3 && cmp beats.js "$mo/beats.js" \
+  && node motion.mjs reading && node motion.mjs cues && node motion.mjs perf --budget 100 && node motion.mjs sheet \
+  && node render.mjs && node player.mjs)
+check "$tmp/motion" motion 1200
+test -s "$tmp/motion/preview/motion-sheet.png" && test -s "$tmp/motion/out/motion.player/film.m4a"
+node "$root/scripts/test-player.mjs" "$tmp/motion"
+# Beat analysis of a real audio file: the score fake-narration.mjs wrote.
+(cd "$tmp/voiced" && node beats.mjs && grep -q '"pauses":\[{' beats.js)

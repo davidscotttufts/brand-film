@@ -1,8 +1,35 @@
 # Attribution and third-party terms
 
 brand-film's own code, skill text and example sources are MIT-licensed
-(`LICENSE`). Nothing below is bundled in this repository; each piece is
-installed or generated on your machine, under its own terms.
+(`LICENSE`). The motion library includes code ported or copied from the
+projects in the first table, each under the licence shown; everything after it
+is installed or generated on your machine, under its own terms.
+
+## Included in the motion library
+
+The notices travel with the code: in `motion/NOTICE.md`, in each file's header,
+and at the top of the template's `lib/motion.js` and `lib/audio.mjs`.
+
+| Project | Licence | What is used |
+|---|---|---|
+| [Manim](https://github.com/ManimCommunity/manim) | MIT, Copyright (c) 2018 3Blue1Brown LLC and (c) 2024 the Manim Community Developers | Easing curves, staggers and Bézier shape morphs, ported to JavaScript |
+| [Lemo-Opuscar](https://github.com/lemomo-ai/lemo-opuscar) | MIT, Copyright (c) 2026 SecondFirst Pty Ltd, trading as LemoLab | The chart, isometric and keynote engines and the reading-time check, adapted (code only; its style prompts are under another licence and are not used) |
+| [pixelfx](https://github.com/patch-gg/pixelfx) | MIT, Copyright (c) 2026 Patch and (c) 2026 Hugo Duprez; see `motion/vendor/pixelfx/LICENSE` and `NOTICE.md` (with its Sprite Fusion credit) | The pixel effects, vendored at a pinned commit (`PIN.json`), drawn in the brand's colours |
+| [librosa](https://github.com/librosa/librosa) | ISC, below | Beat, tempo, onset and silence analysis, ported to JavaScript |
+
+librosa: Copyright (c) 2013–2026, librosa development team.
+
+> Permission to use, copy, modify, and/or distribute this software for any
+> purpose with or without fee is hereby granted, provided that the above
+> copyright notice and this permission notice appear in all copies.
+>
+> THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+> REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+> AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+> INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+> LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+> OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+> PERFORMANCE OF THIS SOFTWARE.
 
 ## Installed by a film folder (`npm install`)
 

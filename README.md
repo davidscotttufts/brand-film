@@ -14,7 +14,8 @@ poster and captions.
 ▶ **[Watch the example](https://davidscotttufts.github.io/brand-film/)**: 48
 seconds, made with brand-film, explaining brand-film. Its sources are in
 [`examples/how-it-works`](examples/how-it-works); a 30-second vertical short
-with burned-in captions is in [`examples/short`](examples/short).
+with burned-in captions is in [`examples/short`](examples/short), and a motion
+sampler in three shapes in [`examples/motion`](examples/motion).
 
 ## Why another video skill
 
@@ -85,6 +86,34 @@ The same film, the same checks, more places to put it:
 
 See [`references/short-form.md`](plugins/brand-film/skills/brand-film/references/short-form.md)
 and [`references/footage.md`](plugins/brand-film/skills/brand-film/references/footage.md).
+
+## Motion
+
+A motion library in the brand's own tokens, with the same rule as every scene:
+each frame is a pure function of time, so it renders the same twice.
+
+- **24 canvas scenes.** Counters that land, an annotated chart, an isometric
+  process, keynote and Swiss titles, marks that assemble, morph or draw
+  themselves, a lit 3D product shape, physics, pixel effects. None carries a
+  colour of its own; the tests draw each one for two brands.
+- **15 transitions and 16 camera moves**, from a whip pan to a pixel iris, a
+  push-in to an orbit.
+- **On the beat.** `npm run beats` finds the score's beats and the narrator's
+  pauses, locally; cuts and accents move onto them where the voice leaves room.
+- **Scenes from data.** Typed blocks (stat, quote, checklist, chart, …) lay
+  themselves out for 16:9, 9:16 and 1:1.
+- **Checked.** `npm run motion -- reading` fails on text that leaves before it
+  can be read; `cues` on sounds that pile up; `perf` on a scene too slow to play live.
+- **A player.** `npm run player` turns the film into an offline page with
+  chapters, clicker keys and details you can open and return from.
+- **Reduced motion** for viewers who need it (`--reduced`).
+
+```bash
+npm run motion -- sheet     # every scene and transition, in this film's brand
+npm run player              # present it, by chapter
+```
+
+See [`references/motion.md`](plugins/brand-film/skills/brand-film/references/motion.md).
 
 ## Other languages
 
@@ -210,7 +239,7 @@ commercially; the free plan has no commercial licence and requires attribution.
 
 "no" means we didn't find it in the project's README or docs (October 2026); corrections welcome.
 Each of these is good at something brand-film isn't: HyperFrames and Remotion
-have far richer motion libraries and studios, and the video toolkit covers more
+have richer motion ecosystems and studios, and the video toolkit covers more
 of a production. brand-film is narrower: brand fidelity and narration you can
 trust.
 
@@ -229,8 +258,10 @@ Films made with brand-film, or the pipeline it grew out of:
 | `plugins/brand-film/skills/brand-film/` | the skill: `SKILL.md`, references, scripts, and the film template |
 | `examples/how-it-works/` | the example film's sources |
 | `examples/short/` | a 9:16 short's sources: burned-in captions, a web page as the source |
-| `tests/` | `npm test`: lexicon, listening check, lint, tokens, repository integrity |
-| `scripts/test-render.sh` | `npm run test:render`: a full silent render of the template and the example |
+| `examples/motion/` | the motion sampler's sources: scenes, transitions, beat sync, chapters |
+| `motion/` | the motion library's modules; `npm run build:motion` writes the template's `lib/motion.js` |
+| `tests/` | `npm test`: lexicon, listening check, lint, tokens, motion, repository integrity |
+| `scripts/test-render.sh` | `npm run test:render`: a full silent render of the template and the examples |
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Security:
 [SECURITY.md](SECURITY.md). Third-party terms: [ATTRIBUTION.md](ATTRIBUTION.md).

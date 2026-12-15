@@ -44,6 +44,8 @@ Everything is in this skill folder:
 | `references/footage.md` | a web page as source, licensed clips, shots, studying a brand's videos, a recorded voice-over, Blender 3D |
 | `template/house-style.md` | the brand's notes from earlier films (`npm run lesson` adds one) |
 | `template/lib/gfx.js` | the graphics kit: counters, charts, title cards, lower thirds, typing, clips |
+| `template/lib/motion.js` | the motion library: canvas scenes, transitions, camera moves, beat sync, typed blocks |
+| `references/motion.md` | choosing and using motion, `npm run motion`, `beats` and `player` |
 
 Read each reference when you reach its step.
 
@@ -152,7 +154,10 @@ with yours, one `<div class="abs sec">` per beat, motion that IS the claim,
 cue times copied from the voiced words, tokens only, opening card complete
 from frame 0, SFX cued on visible changes. Use the graphics kit
 (`lib/gfx.js`: counters, bar and line charts, title cards with specs, lower
-thirds, typing) before drawing a part from scratch. Footage: add it to
+thirds, typing) and the motion library (`lib/motion.js`, `references/motion.md`:
+`npm run motion -- sheet` shows every scene and transition in this brand)
+before drawing a part from scratch. `npm run motion -- reading` must pass: no
+text leaves before it can be read. Footage: add it to
 `clips.json` with its licence, `npm run clips`, and show it with `GFX.clip`
 (`references/footage.md`). No footage of the thing? `npm run find -- "<what the shot shows>"`
 searches Wikimedia Commons and Openverse (Creative Commons) and, with a key,
@@ -187,7 +192,8 @@ Per `references/review-and-delivery.md`: the MP4, poster and captions; the
 narration in the deck's speaker notes as `FILM NARRATION (m:ss):`; Google Slides
 insertion steps; or the `<video>` + captions markup for a page; or, for a
 channel, the files and text in `out/<basename>.publish.json` (titles,
-description with chapters and footage credits). Write the film
+description with chapters and footage credits). To present it live, or let
+people explore it: `npm run player` (chapters, optional details, offline). Write the film
 folder's README (the template's `README.md` is the start). Commit the sources,
 the lock files (`takes.lock.json`, `music.lock.json`) and the final audio
 (`narration/` and `music/`): ElevenLabs takes no seed, so a re-voice is a

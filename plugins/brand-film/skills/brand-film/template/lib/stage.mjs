@@ -46,6 +46,7 @@ export async function openStage({ chromium, scene, aspect = '16:9', lang = null,
   const q = new URLSearchParams({ t: '0' });
   if (a.name !== '16:9') q.set('aspect', a.tag);
   if (lang) q.set('lang', lang);
+  if (process.argv.includes('--reduced')) q.set('reduced', '1'); // GFX.reduced: scenes appear complete, cameras hold, cuts crossfade
   await page.goto(`${pathToFileURL(scene).href}?${q}`);
   await page.evaluate(() => document.fonts.ready);
   if (a.name !== '16:9') {

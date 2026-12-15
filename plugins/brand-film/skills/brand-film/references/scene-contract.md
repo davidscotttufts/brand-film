@@ -74,6 +74,14 @@ when the film has footage). Each part builds its DOM once and returns
 All of them use only `--video-*` tokens. Prefer them to a new drawing: they
 already follow the motion rules, and a reviewer has seen them work.
 
+## The motion library (lib/motion.js)
+
+Canvas scenes, transitions between layers, camera moves, easing and springs,
+beat sync and typed blocks, on the same `GFX`: see `references/motion.md`. Its
+parts keep this contract (pure in t, tokens only). `window.CHAPTERS`,
+`window.BRANCHES` and `window.renderBranch` are optional and only the player
+(`npm run player`) reads them.
+
 ## Images and footage
 
 `render.mjs` waits for every image a frame shows to decode before it takes

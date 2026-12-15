@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.5.0
+
+A motion library, beat sync and an interactive player, in the brand's tokens.
+
+- **`lib/motion.js`** extends `window.GFX`: 24 canvas scenes (`GFX.scene`), 15
+  transitions (`GFX.transition`, `.chain`), 16 camera moves (`GFX.camera`),
+  easing curves, springs, staggers and keyframes (`GFX.ease.*`), counters that
+  never show a figure outside their range (`GFX.count`), and typed blocks laid
+  out for each shape (`GFX.blocks`). Every part is a pure function of time and
+  seed, and refuses a colour that isn't the brand's.
+- **`npm run beats`** finds the score's tempo, beats and loudness and the
+  narrator's pauses, locally, for `GFX.beat`.
+- **`npm run motion`**: `list`, `info`, `sheet` and `reel` show every part in the
+  film's brand; `reading`, `cues` and `perf` check the film; `save`, `library`
+  and `insert` keep parts for the brand's next film; `retention` lines a
+  published film's retention up with its chapters.
+- **`npm run player`** writes an offline page that plays the scene live, with
+  chapters, clicker keys, deep links, and details that open and return to the
+  same moment.
+- **`GFX.cue`** puts a sound effect on a part's visible event.
+- **Reduced motion**: `--reduced` on render, preview and sheet.
+- A third example, `examples/motion`, and `references/motion.md`.
+
+Existing films are unaffected: the library is a second script, and `GFX`'s
+earlier parts are unchanged.
+
 ## 1.4.0
 
 - **`npm run find`**: stock pictures and footage from Wikimedia Commons and
