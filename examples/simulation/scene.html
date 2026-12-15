@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A distribution centre, simulated</title>
+<!-- The simulation example: four 3D simulations (GFX.sim, references/simulation.md)
+     in one film, with the brand's own titles, callouts and live figures on top.
+     Each is a starter from sims.json; the camera runs on film time, the trucks
+     and loads on simulation time, so a minute of docking takes fifteen seconds and
+     still lands on the second asked for. One timeline, three shapes. In the
+     player (npm run player), T takes control of the simulation on screen. The
+     company and every figure are invented. -->
+<link rel="stylesheet" href="brand-tokens.css">
+<style>
+  html, body { margin: 0; background: #000; }
+  #stage { position: relative; width: 1920px; height: 1080px; overflow: hidden; background: var(--video-stage);
+           font-family: var(--video-font-body); color: var(--video-stage-text); }
+  [data-aspect="9x16"] { --video-margin: 72px; }
+  [data-aspect="9x16"] #stage { width: 1080px; height: 1920px; }
+  [data-aspect="1x1"] { --video-margin: 72px; }
+  [data-aspect="1x1"] #stage { width: 1080px; height: 1080px; }
+  #stage em { font-style: normal; color: var(--video-accent-on-stage); }
+  .layer { position: absolute; inset: 0; overflow: hidden; background: var(--video-stage); }
+  .abs { position: absolute; }
+  .full { inset: 0; }
+
+  #open { left: 0; top: 0; bottom: 0; width: 44%; background: var(--video-stage); padding: 0 80px 0 var(--video-margin); box-sizing: border-box;
+          display: flex; flex-direction: column; justify-content: center; }
+  #open h1 { margin: 0; font: 700 112px/1.02 var(--video-font-headline); letter-spacing: -0.03em; }
+  #open p { margin: 36px 0 0; font: 400 var(--video-size-body-max)/1.35 var(--video-font-body); color: var(--video-stage-muted); }
+  #open img { width: 250px; margin-bottom: 64px; }
+  [data-aspect="9x16"] #open { width: auto; right: 0; bottom: auto; height: 43%; padding: 200px var(--video-margin) 0; justify-content: flex-start; }
+  [data-aspect="1x1"] #open { width: auto; right: 0; bottom: auto; height: 46%; padding: 0 var(--video-margin); }
+  [data-aspect="1x1"] #open h1 { font-size: 92px; } [data-aspect="1x1"] #open img { width: 200px; margin-bottom: 30px; } [data-aspect="1x1"] #open p { margin-top: 20px; }
+
+  .title { left: var(--video-margin); right: var(--video-margin); top: 130px; font: 700 var(--video-size-scene-title)/1.05 var(--video-font-headline); letter-spacing: -0.02em; }
+  #flow { left: var(--video-margin); right: var(--video-margin); top: 330px; height: 330px; }
+  #cta { left: var(--video-margin); right: var(--video-margin); bottom: 130px; display: flex; justify-content: space-between; align-items: flex-end; }
+  #cta div { font: 600 60px/1.15 var(--video-font-headline); } #cta small { display: block; margin-top: 14px; font: 400 var(--video-size-mono-label-max)/1.4 var(--video-font-label); color: var(--video-stage-muted); }
+  #cta img { width: 250px; }
+  kbd { font: 600 0.8em/1 var(--video-font-label); border: 3px solid var(--video-accent-on-stage); color: var(--video-accent-on-stage); border-radius: 12px; padding: 0.12em 0.4em; }
+  [data-aspect="9x16"] .title { top: 250px; } [data-aspect="9x16"] #flow { top: 470px; height: 780px; } [data-aspect="9x16"] #cta { bottom: 400px; } [data-aspect="9x16"] #cta img { display: none; }
+  [data-aspect="1x1"] .title { top: 80px; font-size: 60px; } [data-aspect="1x1"] #flow { top: 190px; height: 560px; } [data-aspect="1x1"] #cta { bottom: 64px; } [data-aspect="1x1"] #cta div { font-size: 44px; } [data-aspect="1x1"] #cta img { display: none; }
+
+  #detail .title { top: 150px; } #settings { left: var(--video-margin); right: var(--video-margin); top: 330px; height: 560px; }
+  [data-aspect="9x16"] #settings { top: 560px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="layer" id="L0">
+    <div class="abs full" id="arrival"></div>
+    <div class="abs" id="open"><img src="assets/logo-on-stage.svg" alt="Example"><h1>From the road <em>to the trailer</em></h1><p>An invented distribution centre, simulated.</p></div>
+  </div>
+  <div class="layer" id="L1"><div class="abs full" id="centre"></div></div>
+  <div class="layer" id="L2"><div class="abs full" id="picking"></div></div>
+  <div class="layer" id="L3"><div class="abs full" id="pallets"></div></div>
+  <div class="layer" id="L4">
+    <div class="abs title">One building, <em>four steps.</em></div>
+    <div class="abs" id="flow"></div>
+    <div class="abs" id="cta"><div>Press <kbd>T</kbd> and take control.<small>npm run player</small></div><img src="assets/logo-on-stage.svg" alt=""></div>
+  </div>
+  <!-- A detail, in the player only (Enter during the pallets). -->
+  <div class="layer" id="detail" style="visibility:hidden">
+    <div class="abs title">What the simulation <em>was told.</em></div>
+    <div class="abs" id="settings"></div>
+  </div>
+</div>
+
+<script src="lib/gfx.js"></script>
+<script src="lib/motion.js"></script>
+<script src="sim/build/data.js"></script>
+<script src="sim/build/sim.js"></script>
+<script>
+const ASPECTS = ['16:9', '9:16', '1:1'];
+const ASPECT = new URLSearchParams(location.search).get('aspect') || '16x9';
+document.documentElement.dataset.aspect = ASPECT;
+const wide = ASPECT === '16x9', tall = ASPECT === '9x16';
+
+const DURATION = 56.0;
+const FPS = 30;
+const POSTER_T = 19.5; // the building, opened up
+window.I18N_MISSING = [];
+const $ = (id) => document.getElementById(id);
+
+const STEPS = [
+  { id: 'push-through', at: 15.0, d: 0.9 },
+  { id: 'whip-pan', at: 27.0, d: 0.8, params: { direction: 'left' } },
+  { id: 'push-through', at: 36.0, d: 0.9 },
+  { id: 'clip-wipe', at: 46.6, d: 0.9, params: { direction: 'right' } },
+];
+const chain = GFX.transition.chain([$('L0'), $('L1'), $('L2'), $('L3'), $('L4')], STEPS);
+
+// 1 · A truck arrives. 66 simulated seconds in fifteen of film; the
+// shot changes on the word "reverses" once the film is narrated.
+const X = 1.5; // the truck's door, metres along the wall
+const arrival = GFX.sim($('arrival'), 'arrival', {
+  at: 0, until: 16, label: 'Truck and dock',
+  shots: [
+    { id: 'yard', at: 0, sim: [4, 17], camera: { kind: 'orbit', around: wide ? [X - 17, 2, 32] : [X - 4, tall ? 12 : 9, 30], radius: wide ? 60 : 74, height: 18, from: 42, to: 52, fov: 32 } },
+    { id: 'arrive', at: 5.2, sim: [17, 43], title: 'In from the road', camera: { kind: 'follow', target: 'truck:door-live', back: -17, up: 2.6, side: 7, ahead: 4, smooth: 1.2, fov: 34, transition: { blend: 1.4, ease: 'in-out', arc: 1 } }, tall: { back: -19, side: 6 } },
+    { id: 'reverse', at: { word: 'reverses', or: 9.8 }, sim: [43, 70], title: 'Back onto the door', note: 'Docking, at five times real time', camera: { kind: 'crane', target: [X, 1.6, 27], distance: 25, azimuth: 34, fromHeight: 1.8, toHeight: 9, fov: 36, transition: { blend: 1.6, ease: 'in-out' } } },
+  ],
+  pins: [{ on: [X, 5.5, 22.4], text: 'Door 4', note: 'ready to load', from: 12.4, until: 15.2, lift: 1.2, side: 'right' }],
+});
+// 2 · The whole building.
+const centre = GFX.sim($('centre'), 'centre', {
+  at: 15, until: 28, label: 'Distribution centre',
+  shots: [
+    { id: 'open', at: 15, sim: [64, 118], title: 'Open the building', camera: { kind: 'orbit', around: [-9, 0, 3], radius: 54, height: 40, from: 66, to: 46, fov: 36 }, tall: { radius: 60, height: 60 } },
+    { id: 'pick', at: 21.4, sim: [118, 148], title: 'Picked along the belt', camera: { kind: 'keys', fov: 38, transition: { blend: 2.2, ease: 'in-out' }, keys: [{ at: 0, position: [-24, 3.4, 11.4], target: [-18, 1, 5.5] }, { at: 6, position: [-12.5, 2.7, 10.2], target: [-6, 1.1, 5.6] }] } },
+  ],
+  hud: [{ kpi: 'Cartons palletized / h', label: 'cartons an hour' }],
+});
+// 3 · Goods to person. The last shot slows the world to a quarter of real time.
+const picking = GFX.sim($('picking'), 'picking', {
+  at: 27, until: 37, label: 'Goods-to-person picking',
+  shots: [
+    { id: 'stations', at: 27, sim: [137, 159], title: 'Storage comes to people', camera: { kind: 'orbit', around: [-6.4, 1.2, 6.5], radius: 9.5, height: 4, from: 172, to: 132, fov: 38 } },
+    { id: 'hands', at: 32.2, sim: [160, 168.5], title: 'A pick every few seconds', camera: { kind: 'orbit', around: [-6.4, 1.1, 6.5], radius: 4.8, height: 1.9, from: 150, to: 122, fov: 36, transition: { blend: 1.8, ease: 'in-out' } } },
+  ],
+  pins: [{ on: [0, 2.4, 0.9], text: 'Automated storage', note: 'shuttles on nine levels', from: 28.6, until: 31.8, lift: 1.2, side: 'right' }],
+  hud: [{ kpi: 'Orders completed', label: 'orders done' }],
+});
+// 4 · Pallets, to the trailer.
+const pallets = GFX.sim($('pallets'), 'pallets', {
+  at: 36, until: 47.6, label: 'Pallet flow to the trailer',
+  shots: [
+    { id: 'build', at: 36, sim: [64, 92], title: 'Built and wrapped', camera: { kind: 'orbit', around: [4, 1.1, 11], radius: 10, height: 3, from: 122, to: 80, fov: 38 } },
+    { id: 'load', at: 41.4, sim: [130, 236], title: 'Into the trailer', camera: { kind: 'orbit', around: [1.2, 0.4, 20.6], radius: 18.5, height: 11, from: 76, to: 54, fov: 38, transition: { blend: 2.2, ease: 'in-out', arc: 2 } } },
+  ],
+  pins: [{ on: 'node:wrapper', text: 'Stretch wrapper', kpi: 'Wrapper busy', from: 37.6, until: 40.8, lift: 2.5, side: 'right' }],
+  hud: [{ kpi: 'Pallets built', label: 'pallets built' }, { kpi: 'Pallets in the trailer', label: 'in the trailer', from: 42.4 }],
+});
+
+const flow = GFX.blocks($('flow'), [{ id: 'steps', kind: 'flow', direction: wide ? 'right' : 'down', steps: [
+  { label: 'Arrive', note: 'A truck reverses onto its door' }, { label: 'Pick', note: 'People and storage fill cartons' },
+  { label: 'Build', note: 'Cartons stack and are wrapped' }, { label: 'Load', note: 'Forklifts fill the trailer' },
+] }], { at: 47.7, each: 0.7 });
+const settings = GFX.blocks($('settings'), [{ id: 'table', kind: 'table', columns: [{ label: 'Setting' }, { label: 'Value', align: 'end' }], rows: [
+  ['Cartons an hour', '2,400'], ['Layers a pallet', '3'], ['Wrapping time', '16 s'], ['Forklifts', '2'],
+], source: 'sims.json; every figure is invented' }], { at: 0.3 });
+
+const CHAPTERS = [{ at: 0, title: 'The yard' }, { at: 15.9, title: 'The building' }, { at: 27.8, title: 'Picking' }, { at: 36.9, title: 'Pallets' }, { at: 47.5, title: 'Four steps' }];
+const BRANCHES = [{ id: 'settings', label: 'See the settings', from: [37, 46], d: 8 }];
+function renderBranch(id, t) { $('detail').style.visibility = 'visible'; $('detail').style.zIndex = '40'; settings(t); }
+
+const CAPTIONS = [
+  [0.8, 5.2, 'A truck comes in from the road.'],
+  [6.0, 14.4, 'It swings past its door, and reverses on.'],
+  [16.2, 26.4, 'Lift off the roof, and the whole building is at work.'],
+  [28.2, 35.4, 'Storage brings each tote to a person.'],
+  [37.2, 46.2, 'Cartons become pallets, and pallets fill the trailer.'],
+  [47.8, 55.0, 'One film. Press T, and it is yours to run.'],
+];
+const SFX = [
+  ...STEPS.map((_, i) => GFX.cue(chain, `${i + 1}:start`, 'sweep', -24)),
+  GFX.cue(arrival, 'pin-1', 'chime', -22), GFX.cue(picking, 'pin-1', 'pop', -24), GFX.cue(pallets, 'pin-1', 'pop', -24),
+  ...flow.events.filter((e) => /step-/.test(e.name)).map((e) => [e.t, 'pop', -24]),
+  [51.4, 'chime', -20],
+].sort((a, b) => a[0] - b[0]);
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v)), ease = GFX.ease.get('ease-in-out');
+function render(t) {
+  $('detail').style.visibility = 'hidden';
+  chain(t);
+  arrival(t); centre(t); picking(t); pallets(t); flow(t);
+  const k = ease(clamp01((t - 4.4) / 0.9)); // the opening panel slides away
+  $('open').style.transform = wide ? `translateX(${(-102 * k).toFixed(2)}%)` : `translateY(${(-102 * k).toFixed(2)}%)`;
+  const c = ease(clamp01((t - 51.2) / 0.6));
+  $('cta').style.opacity = c.toFixed(3); $('cta').style.transform = `translateY(${((1 - c) * 24).toFixed(1)}px)`;
+}
+
+Object.assign(window, { DURATION, FPS, CAPTIONS, POSTER_T, SFX, ASPECTS, CHAPTERS, BRANCHES, renderBranch, render });
+const q = new URLSearchParams(location.search).get('t');
+if (q !== null) render(parseFloat(q));
+else { const t0 = performance.now(); (function loop() { render(((performance.now() - t0) / 1000) % DURATION); requestAnimationFrame(loop); })(); }
+</script>
+</body>
+</html>

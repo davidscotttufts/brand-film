@@ -6,6 +6,7 @@
 //   npm run sheet -- 40 80 1           # …from 40s to 80s, every 1s
 //   npm run sheet -- --lang es         # …with the scene's Spanish on-screen text
 //   npm run sheet -- --aspect 9:16     # …in another of film.json `aspects`
+//   npm run sheet -- --gpu             # …3D simulations drawn by the graphics card, much faster
 //
 // A shape that film.json `burnCaptions` lists shows its burned-in captions here
 // too, from narration/manifest.json, so they are reviewed with the picture.
@@ -20,6 +21,7 @@ import { dirname, join } from 'node:path';
 import { aspectOf, contactSheet, installCaptions, openStage } from './lib/stage.mjs';
 import { burnCues, lineCues } from './lib/captions.mjs';
 import { langPaths } from './lib/lang.mjs';
+import { ensureSims } from './lib/sim/build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const film = JSON.parse(readFileSync(join(here, 'film.json'), 'utf8'));
@@ -30,7 +32,7 @@ const lang = opt('--lang');
 const aspect = aspectOf(opt('--aspect') ?? film.aspects?.[0] ?? '16:9');
 const tag = aspect.name === (film.aspects?.[0] ?? '16:9') ? '' : `.${aspect.tag}`;
 let stage;
-try { stage = await openStage({ chromium, scene: join(here, film.scene), aspect: aspect.name, lang }); } catch (e) { console.error(`[preview] ${e.message}`); process.exit(1); }
+try { await ensureSims(here, { log: (m) => console.log(`[sim] ${m}`) }); stage = await openStage({ chromium, scene: join(here, film.scene), aspect: aspect.name, lang }); } catch (e) { console.error(`[preview] ${e.message}`); process.exit(1); }
 const { browser, page, shot } = stage;
 if (film.burnCaptions === true || film.burnCaptions?.includes?.(aspect.name)) {
   const nar = existsSync(join(here, 'narration.json')) ? JSON.parse(readFileSync(join(here, 'narration.json'), 'utf8')) : {};
@@ -40,8 +42,8 @@ if (film.burnCaptions === true || film.burnCaptions?.includes?.(aspect.name)) {
   const cues = existsSync(m) ? burnCues(JSON.parse(readFileSync(m, 'utf8')), style.maxWords ?? 5) : lineCues(await page.evaluate(() => window.CAPTIONS ?? []));
   await installCaptions(page, cues, { mode: style.mode ?? 'word', position: style.position?.[aspect.tag] ?? style.position?.default ?? 0.72 });
 }
-const flags = new Set(['--sheet', '--lang', '--aspect']);
-const args = process.argv.slice(2).filter((a, i, all) => !flags.has(a) && all[i - 1] !== '--lang' && all[i - 1] !== '--aspect').map(Number);
+const flags = new Set(['--sheet', '--lang', '--aspect', '--gpu', '--quality', '--reduced']);
+const args = process.argv.slice(2).filter((a, i, all) => !flags.has(a) && all[i - 1] !== '--lang' && all[i - 1] !== '--aspect' && all[i - 1] !== '--quality').map(Number);
 const suffix = `${lang ? `.${lang}` : ''}${tag}`;
 
 if (process.argv.includes('--sheet')) {

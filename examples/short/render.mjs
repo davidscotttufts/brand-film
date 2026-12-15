@@ -19,6 +19,9 @@
 // drawn into the picture (word by word, in the brand's caption tokens), as
 // social players need. film.json `cuts` are shorter films made from ranges of
 // a finished one (lib/cuts.mjs), each verified like the film.
+//
+// 3D simulations (sims.json): --gpu draws them with the graphics card, and
+// --quality draft|standard|final sets how finely (standard by default).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +32,8 @@ import { aspectOf, installCaptions, openStage } from './lib/stage.mjs';
 import { burnCues, lineCues, narrationCues, vttText } from './lib/captions.mjs';
 import { cutArgs, cutCues, cutManifest, planCut } from './lib/cuts.mjs';
 import { chaptersText, publishInfo } from './lib/publish.mjs';
+import { ensureSims, hasSims } from './lib/sim/build.mjs';
+import { privateUse } from './lib/sim/private.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const film = JSON.parse(readFileSync(join(here, 'film.json'), 'utf8'));
@@ -91,6 +96,18 @@ if (P.own && MAIN && film.facts?.length) {
   if (src === null) console.warn(`[facts] no source text at "${film.source}"; checked the scene only`);
   if (bad) { console.error('[facts] fix the scene or the facts list, then re-render'); process.exit(1); }
   console.log(`[facts] ${film.facts.length} facts match`);
+}
+
+// A client's own assets (assets/private/) may only be in a film marked private.
+const privacy = privateUse(here, film);
+if (privacy.problems.length) { for (const p of privacy.problems) console.error(`[render] FAIL ${p}`); process.exit(1); }
+if (film.visibility === 'private' && MAIN) console.log(`[render] private film${privacy.refs.length ? ` (it shows ${privacy.refs.join(', ')})` : ''}: keep the MP4 and the player off public sites`);
+
+// 3D simulations (sims.json, references/simulation.md): built when a source changed.
+let simCredits = [];
+if (hasSims(here)) {
+  try { simCredits = (await ensureSims(here, { log: (m) => console.log(`[sim] ${m}`) })).credits; } catch (e) { console.error(`[render] FAIL ${e.message}`); process.exit(1); }
+  if (MAIN && !process.argv.includes('--gpu')) console.log('[render] 3D is drawn on the processor: about a second a frame or more. With a graphics card, add --gpu');
 }
 
 let stageOpen;
@@ -320,7 +337,8 @@ console.log(`[render] verified: ${counted} frames, ${cues.length} caption cues${
 
 // The film's other shapes, each from the same scene, then the cut-downs.
 const child = (args) => {
-  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...args], { stdio: 'inherit' });
+  const q = process.argv.indexOf('--quality'), pass = [...(process.argv.includes('--gpu') ? ['--gpu'] : []), ...(q > -1 ? ['--quality', process.argv[q + 1]] : [])];
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), ...args, ...pass], { stdio: 'inherit' });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
 if (aspAt === -1) {
@@ -333,6 +351,7 @@ if (aspAt === -1) {
 function writePublish() {
   const lockPath = join(here, 'media.lock.json');
   const credits = existsSync(lockPath) ? (JSON.parse(readFileSync(lockPath, 'utf8')).clips ?? []).map((c) => ({ id: c.id, credit: c.credit ?? null, attribution: c.attribution ?? null, licence: c.licence, licenceUrl: c.licenceUrl ?? null, author: c.author ?? null, page: c.page ?? null, source: c.page ?? c.url ?? c.file ?? c.blender ?? null })) : [];
+  credits.push(...simCredits);
   const exists = (f) => existsSync(join(out, f));
   const films = [film.basename, ...aspects.slice(1).map((a) => `${film.basename}.${aspectOf(a).tag}`), ...(film.cuts ?? []).map((c) => `${film.basename}.${c.id}`)];
   const files = {
@@ -341,6 +360,7 @@ function writePublish() {
     captions: [vttName(P.code), ...langs.map((l) => vttName(l.code)), ...(film.cuts ?? []).map((c) => `${film.basename}.${c.id}.${P.code}.vtt`)].filter(exists),
   };
   const info = publishInfo({ film, takes: nar.takes, duration, credits, files });
+  if (film.visibility === 'private') info.visibility = 'private';
   writeFileSync(join(out, `${film.basename}.publish.json`), JSON.stringify(info, null, 2) + '\n');
   if (info.chapters.length) writeFileSync(join(out, `${film.basename}.chapters.txt`), chaptersText(info.chapters) + '\n');
   for (const w of info.warnings) console.warn(`[publish] ${w}`);
@@ -379,7 +399,7 @@ function renderCut(cut) {
 if (P.own && process.argv.includes('--all')) {
   for (const l of langs.filter((x) => x.mode === 'voice')) {
     console.log(`\n[render] ${l.code}`);
-    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--lang', l.code], { stdio: 'inherit' });
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), '--lang', l.code, ...(process.argv.includes('--gpu') ? ['--gpu'] : [])], { stdio: 'inherit' });
     if (r.status !== 0) process.exit(r.status ?? 1);
   }
 }

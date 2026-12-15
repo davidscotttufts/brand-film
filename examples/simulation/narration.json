@@ -1,0 +1,67 @@
+{
+ "$comment": "The voice-over: one take per scene. `text` is the line as WRITTEN (\"17 weeks\", \"example.com\"); the brand's pronunciation lexicon (brand-tokens.json brand.pronunciations) turns it into what the voice is sent, and the captions show the written forms. A take may instead give `speak`, sent exactly as written. Each take starts at `at` and must finish before `until`, in FILM seconds (after inserts). `scene` says what is on screen; `anchors` are words that should land while their picture shows (reported by npm run narrate, not enforced). `verify` sets the listening check (speech-to-text): the most word error a take may have and how many times to re-voice a take that fails. `timing` is 'tts' (the voice's own timestamps) or 'forced-alignment' (re-aligned against the text). The narrator comes from brand-tokens.json video.voice.narrator; `voice` here is only the fallback. `auditions` lists voices for npm run audition. Eleven v3/v4 reject a seed, so seed is null. `recording` (optional): a voice-over a person read, {\"file\": \"recordings/vo.m4a\", \"maxPause\": 0.3, \"speaker\": \"…\"}; npm run narrate then cuts each take out of it instead of voicing it (references/sound.md). A take's `chapter` (optional) names a chapter in out/<basename>.publish.json; `clips` (optional) names the clips.json footage it shows.",
+ "model": "eleven_v4",
+ "voice": {
+  "id": "",
+  "name": ""
+ },
+ "auditions": [],
+ "voiceSettings": {
+  "stability": 0.5,
+  "similarity_boost": 0.8
+ },
+ "outputFormat": "mp3_44100_128",
+ "seed": null,
+ "verify": {
+  "enabled": true,
+  "model": "scribe_v1",
+  "maxWer": 0.15,
+  "attempts": 3
+ },
+ "timing": "tts",
+ "captionReplace": {},
+ "takes": [
+  {
+   "id": "a-yard",
+   "at": 0.8,
+   "until": 5.2,
+   "scene": "the yard, trucks on their doors",
+   "text": "A truck comes in from the road."
+  },
+  {
+   "id": "b-dock",
+   "at": 6,
+   "until": 14.4,
+   "scene": "the truck swings past its door and reverses on",
+   "text": "It swings past its door, and reverses on."
+  },
+  {
+   "id": "c-centre",
+   "at": 16.2,
+   "until": 26.4,
+   "scene": "the roof lifts off; people pick along the belt",
+   "text": "Lift off the roof, and the whole building is at work."
+  },
+  {
+   "id": "d-pick",
+   "at": 28.2,
+   "until": 35.4,
+   "scene": "totes come to people at pick stations",
+   "text": "Storage brings each tote to a person."
+  },
+  {
+   "id": "e-pallet",
+   "at": 37.2,
+   "until": 46.2,
+   "scene": "cartons become a wrapped pallet, then a full trailer",
+   "text": "Cartons become pallets, and pallets fill the trailer."
+  },
+  {
+   "id": "f-end",
+   "at": 47.8,
+   "until": 55,
+   "scene": "the four steps as a process; the invitation to take control",
+   "text": "One film. Press T, and it is yours to run."
+  }
+ ]
+}

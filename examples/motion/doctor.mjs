@@ -14,6 +14,8 @@ import { createRequire } from 'node:module';
 import { account, hasCli } from './lib/elevenlabs.mjs';
 import { KEYS, apiKey } from './lib/keys.mjs';
 import { chromePath } from './lib/stage.mjs';
+import { howTo, resolveEngine } from './lib/sim/engine.mjs';
+import { hasSims } from './lib/sim/build.mjs';
 
 const require = createRequire(import.meta.url);
 let bad = 0;
@@ -73,5 +75,7 @@ row(true, 'stock: wikimedia, openverse', 'Creative Commons pictures (and Commons
 row(keyed.length ? true : null, 'stock: unsplash, pexels, pixabay', keyed.length ? `keys for ${keyed.join(', ')}` : 'optional: a free key each widens npm run find (lib/keys.mjs says where)');
 const blender = process.env.BLENDER_PATH || (process.platform === 'darwin' && existsSync('/Applications/Blender.app/Contents/MacOS/Blender') ? '/Applications/Blender.app/Contents/MacOS/Blender' : 'blender');
 row(has(blender) ? true : null, 'blender', has(blender) ? blender : 'optional: renders 3D clips (clips.json "blender"); set BLENDER_PATH if it is not on PATH');
+const dir = new URL('.', import.meta.url), here = (await import('node:url')).fileURLToPath(dir), engine = resolveEngine(here);
+row(engine.dir ? true : hasSims(here) ? false : null, 'openflow3d', engine.dir ? `${engine.version} (${engine.from})` : `${hasSims(here) ? 'this film has 3D simulations' : 'optional, for 3D simulation scenes'}: ${howTo()}`);
 if (bad) { console.log(`\n${bad} problem(s) to fix before rendering.`); process.exit(1); }
 console.log('\nready.');

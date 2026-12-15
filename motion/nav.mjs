@@ -16,7 +16,11 @@
  *
  * The player is a reducer over a small state, so every key and button is
  * testable in Node:
- *   { t, playing, branch: null | { id, t }, returnTo: null | t, resume, blackout, help, captions, muted, reduced }
+ *   { t, playing, branch: null | { id, t }, returnTo: null | t, resume, blackout, help, captions, muted, reduced, hands }
+ *
+ * `hands` is the id of the simulation the viewer has taken control of, or null.
+ * While it is set the film stands still at its moment; giving control back
+ * ("return") restores that moment and whether the film was playing.
  */
 export const MAX_BRANCHES = 12;
 const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
@@ -80,6 +84,9 @@ export function prevChapter(chapters, t, grace = 1.5) {
 /** The branches offered at t. */
 export const branchesAt = (branches, t) => branches.filter((b) => t >= b.from[0] && t < b.from[1]);
 
+/** The simulation on screen at t, or null. */
+export const simAt = (sims, t) => sims.find((x) => t >= x.from[0] - 1e-9 && t < x.from[1]) ?? null;
+
 /** The deep link for a position: #<chapter-id>, #t=12.5, or #<branch-id>/detail. */
 export function hashFor(state, chapters) {
   if (state.branch) return `#${state.branch.id}/detail`;
@@ -117,21 +124,56 @@ export function keyAction({ key, ctrlKey, metaKey, altKey } = {}) {
     case 'c': case 'C': return 'captions';
     case 'm': case 'M': return 'mute';
     case 'f': case 'F': return 'fullscreen';
+    case 't': case 'T': return 'take';
     default: return /^[1-9]$/.test(key ?? '') ? `chapter:${Number(key)}` : null;
   }
 }
 
-export const initialState = (o = {}) => ({ t: 0, playing: false, branch: null, returnTo: null, resume: false, blackout: false, help: false, captions: true, muted: false, reduced: false, ...o });
+/**
+ * The same for the keys while the viewer has control of a simulation: they move
+ * the simulation and its camera, and Esc gives control back.
+ */
+export function handsKeyAction({ key, ctrlKey, metaKey, altKey } = {}) {
+  if (ctrlKey || metaKey || altKey) return null;
+  switch (key) {
+    case ' ': case 'k': case 'K': return 'sim:play';
+    case '.': return 'sim:forward';
+    case ',': return 'sim:back';
+    case 'ArrowLeft': return 'sim:left';
+    case 'ArrowRight': return 'sim:right';
+    case 'ArrowUp': return 'sim:up';
+    case 'ArrowDown': return 'sim:down';
+    case '+': case '=': return 'sim:in';
+    case '-': case '_': return 'sim:out';
+    case 'r': case 'R': case '0': return 'sim:reset';
+    case 'Escape': case 'Backspace': case 't': case 'T': return 'return';
+    case 'f': case 'F': return 'fullscreen';
+    case '?': case 'h': case 'H': return 'help';
+    default: return null;
+  }
+}
+
+export const initialState = (o = {}) => ({ hands: null, t: 0, playing: false, branch: null, returnTo: null, resume: false, blackout: false, help: false, captions: true, muted: false, reduced: false, ...o });
 
 /**
- * The player's next state. ctx: { duration, chapters, branches }. `tick` moves
+ * The player's next state. ctx: { duration, chapters, branches, sims }, where sims
+ * is [{ id, from: [a, b] }], the windows in which a simulation can be taken over. `tick` moves
  * time by dt while playing (a branch runs on its own clock and returns at its end).
  */
 export function reduce(state, action, ctx) {
-  const s = { ...state }, { duration, chapters = [], branches = [] } = ctx;
+  const s = { ...state }, { duration, chapters = [], branches = [], sims = [] } = ctx;
   const seek = (t) => { s.t = Math.min(Math.max(0, t), duration); };
   const back = () => { if (s.branch) { s.t = s.returnTo; s.playing = s.resume; s.branch = null; s.returnTo = null; s.resume = false; } };
   const type = typeof action === 'string' ? action : action.type;
+  const release = () => { if (s.hands) { s.hands = null; s.playing = s.resume; s.resume = false; } };
+  if (s.hands) {
+    // The film stands still: only giving control back, the help card and a jump elsewhere count.
+    if (type === 'return' && s.help) { s.help = false; return s; }
+    if (['return', 'take'].includes(type)) { release(); return s; }
+    if (type === 'help') { s.help = !s.help; return s; }
+    if (!['seek', 'first', 'last'].includes(type)) return s;
+    release(); s.playing = false;
+  }
   switch (type) {
     case 'play': if (!s.branch && s.t >= duration - 1e-6) s.t = 0; s.playing = !s.playing; break;
     case 'pause': s.playing = false; break;
@@ -144,6 +186,12 @@ export function reduce(state, action, ctx) {
       if (s.branch) break;
       const b = action.id ? branches.find((x) => x.id === action.id) : branchesAt(branches, s.t)[0];
       if (b) { s.returnTo = s.t; s.resume = s.playing; s.branch = { id: b.id, t: 0 }; s.playing = true; }
+      break;
+    }
+    case 'take': {
+      if (s.branch || s.blackout) break;
+      const sim = action.id ? sims.find((x) => x.id === action.id) : simAt(sims, s.t);
+      if (sim) { s.hands = sim.id; s.resume = s.playing; s.playing = false; }
       break;
     }
     case 'return': back(); s.help = false; break;
@@ -173,4 +221,10 @@ export const KEYS = Object.freeze([
   ['1–9', 'go to that chapter'], ['Home, End', 'the start, the end'], ['Enter, D', 'open the detail offered here'],
   ['Esc', 'return to the film where you left it'], ['B, .', 'black screen'], ['C', 'captions on or off'], ['M', 'sound on or off'],
   ['F', 'full screen'], ['?, H', 'this help'],
+]);
+/** Added to the help card of a film with simulation scenes: [keys, what they do]. */
+export const SIM_KEYS = Object.freeze([['T', 'take control of the simulation on screen']]);
+export const HANDS_KEYS = Object.freeze([
+  ['Space', 'run or stop the simulation'], [', and .', 'five seconds back or on'], ['Arrows', 'turn the camera'], ['+ and −', 'nearer or further'],
+  ['R', 'the film\'s own view'], ['Drag, wheel', 'turn, zoom; right-drag moves'], ['Click', 'inspect a machine or a load'], ['Esc, T', 'back to the film, at the moment you left'],
 ]);

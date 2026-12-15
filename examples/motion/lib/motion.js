@@ -1182,7 +1182,11 @@ const __x = {};
  *
  * The player is a reducer over a small state, so every key and button is
  * testable in Node:
- *   { t, playing, branch: null | { id, t }, returnTo: null | t, resume, blackout, help, captions, muted, reduced }
+ *   { t, playing, branch: null | { id, t }, returnTo: null | t, resume, blackout, help, captions, muted, reduced, hands }
+ *
+ * `hands` is the id of the simulation the viewer has taken control of, or null.
+ * While it is set the film stands still at its moment; giving control back
+ * ("return") restores that moment and whether the film was playing.
  */
 const MAX_BRANCHES = 12;
 const finite = (v, d = 0) => (Number.isFinite(v) ? v : d);
@@ -1246,6 +1250,9 @@ function prevChapter(chapters, t, grace = 1.5) {
 /** The branches offered at t. */
 const branchesAt = (branches, t) => branches.filter((b) => t >= b.from[0] && t < b.from[1]);
 
+/** The simulation on screen at t, or null. */
+const simAt = (sims, t) => sims.find((x) => t >= x.from[0] - 1e-9 && t < x.from[1]) ?? null;
+
 /** The deep link for a position: #<chapter-id>, #t=12.5, or #<branch-id>/detail. */
 function hashFor(state, chapters) {
   if (state.branch) return `#${state.branch.id}/detail`;
@@ -1283,21 +1290,56 @@ function keyAction({ key, ctrlKey, metaKey, altKey } = {}) {
     case 'c': case 'C': return 'captions';
     case 'm': case 'M': return 'mute';
     case 'f': case 'F': return 'fullscreen';
+    case 't': case 'T': return 'take';
     default: return /^[1-9]$/.test(key ?? '') ? `chapter:${Number(key)}` : null;
   }
 }
 
-const initialState = (o = {}) => ({ t: 0, playing: false, branch: null, returnTo: null, resume: false, blackout: false, help: false, captions: true, muted: false, reduced: false, ...o });
+/**
+ * The same for the keys while the viewer has control of a simulation: they move
+ * the simulation and its camera, and Esc gives control back.
+ */
+function handsKeyAction({ key, ctrlKey, metaKey, altKey } = {}) {
+  if (ctrlKey || metaKey || altKey) return null;
+  switch (key) {
+    case ' ': case 'k': case 'K': return 'sim:play';
+    case '.': return 'sim:forward';
+    case ',': return 'sim:back';
+    case 'ArrowLeft': return 'sim:left';
+    case 'ArrowRight': return 'sim:right';
+    case 'ArrowUp': return 'sim:up';
+    case 'ArrowDown': return 'sim:down';
+    case '+': case '=': return 'sim:in';
+    case '-': case '_': return 'sim:out';
+    case 'r': case 'R': case '0': return 'sim:reset';
+    case 'Escape': case 'Backspace': case 't': case 'T': return 'return';
+    case 'f': case 'F': return 'fullscreen';
+    case '?': case 'h': case 'H': return 'help';
+    default: return null;
+  }
+}
+
+const initialState = (o = {}) => ({ hands: null, t: 0, playing: false, branch: null, returnTo: null, resume: false, blackout: false, help: false, captions: true, muted: false, reduced: false, ...o });
 
 /**
- * The player's next state. ctx: { duration, chapters, branches }. `tick` moves
+ * The player's next state. ctx: { duration, chapters, branches, sims }, where sims
+ * is [{ id, from: [a, b] }], the windows in which a simulation can be taken over. `tick` moves
  * time by dt while playing (a branch runs on its own clock and returns at its end).
  */
 function reduce(state, action, ctx) {
-  const s = { ...state }, { duration, chapters = [], branches = [] } = ctx;
+  const s = { ...state }, { duration, chapters = [], branches = [], sims = [] } = ctx;
   const seek = (t) => { s.t = Math.min(Math.max(0, t), duration); };
   const back = () => { if (s.branch) { s.t = s.returnTo; s.playing = s.resume; s.branch = null; s.returnTo = null; s.resume = false; } };
   const type = typeof action === 'string' ? action : action.type;
+  const release = () => { if (s.hands) { s.hands = null; s.playing = s.resume; s.resume = false; } };
+  if (s.hands) {
+    // The film stands still: only giving control back, the help card and a jump elsewhere count.
+    if (type === 'return' && s.help) { s.help = false; return s; }
+    if (['return', 'take'].includes(type)) { release(); return s; }
+    if (type === 'help') { s.help = !s.help; return s; }
+    if (!['seek', 'first', 'last'].includes(type)) return s;
+    release(); s.playing = false;
+  }
   switch (type) {
     case 'play': if (!s.branch && s.t >= duration - 1e-6) s.t = 0; s.playing = !s.playing; break;
     case 'pause': s.playing = false; break;
@@ -1310,6 +1352,12 @@ function reduce(state, action, ctx) {
       if (s.branch) break;
       const b = action.id ? branches.find((x) => x.id === action.id) : branchesAt(branches, s.t)[0];
       if (b) { s.returnTo = s.t; s.resume = s.playing; s.branch = { id: b.id, t: 0 }; s.playing = true; }
+      break;
+    }
+    case 'take': {
+      if (s.branch || s.blackout) break;
+      const sim = action.id ? sims.find((x) => x.id === action.id) : simAt(sims, s.t);
+      if (sim) { s.hands = sim.id; s.resume = s.playing; s.playing = false; }
       break;
     }
     case 'return': back(); s.help = false; break;
@@ -1340,6 +1388,12 @@ const KEYS = Object.freeze([
   ['Esc', 'return to the film where you left it'], ['B, .', 'black screen'], ['C', 'captions on or off'], ['M', 'sound on or off'],
   ['F', 'full screen'], ['?, H', 'this help'],
 ]);
+/** Added to the help card of a film with simulation scenes: [keys, what they do]. */
+const SIM_KEYS = Object.freeze([['T', 'take control of the simulation on screen']]);
+const HANDS_KEYS = Object.freeze([
+  ['Space', 'run or stop the simulation'], [', and .', 'five seconds back or on'], ['Arrows', 'turn the camera'], ['+ and −', 'nearer or further'],
+  ['R', 'the film\'s own view'], ['Drag, wheel', 'turn, zoom; right-drag moves'], ['Click', 'inspect a machine or a load'], ['Esc, T', 'back to the film, at the moment you left'],
+]);
 __x["checkedChapters"] = checkedChapters;
 __x["checkedBranches"] = checkedBranches;
 __x["chapterAt"] = chapterAt;
@@ -1347,13 +1401,17 @@ __x["prevChapter"] = prevChapter;
 __x["hashFor"] = hashFor;
 __x["parseHash"] = parseHash;
 __x["keyAction"] = keyAction;
+__x["handsKeyAction"] = handsKeyAction;
 __x["reduce"] = reduce;
 __x["MAX_BRANCHES"] = MAX_BRANCHES;
 __x["slug"] = slug;
 __x["nextChapter"] = nextChapter;
 __x["branchesAt"] = branchesAt;
+__x["simAt"] = simAt;
 __x["initialState"] = initialState;
 __x["KEYS"] = KEYS;
+__x["SIM_KEYS"] = SIM_KEYS;
+__x["HANDS_KEYS"] = HANDS_KEYS;
 return __x;
 })();
 
@@ -1364,7 +1422,7 @@ const __x = {};
 /**
  * Typed scene blocks: a scene made from data instead of drawn by hand. An
  * ordered list of up to six blocks (text, callout, stat, quote, checklist,
- * chart, image) is checked, laid out for the stage's shape, and revealed one
+ * chart, table, flow, image) is checked, laid out for the stage's shape, and revealed one
  * block at a time. GFX.blocks (dom/blocks.mjs) builds the DOM in the brand's
  * tokens; this module is the pure part: the limits, the layout and the cues.
  *
@@ -1374,7 +1432,13 @@ const __x = {};
  *   { id, kind: 'quote', text, attribution? }
  *   { id, kind: 'checklist', items: [2–6 short lines] }
  *   { id, kind: 'chart', title?, bars: [{ label, value ≥ 0 }], unit? }
+ *   { id, kind: 'table', title?, columns: [2–4 { label, align?: 'start' | 'end' }], rows: [1–6 rows of short text], source?, date?, allowBlank? }
+ *   { id, kind: 'flow', title?, direction: 'right' | 'down', steps: [2–6 { label, note? }] }
  *   { id, kind: 'image', src (a file in the film folder), alt }
+ *
+ * A table appears row by row and a flow step by step; nothing is filled in: an
+ * empty cell is refused unless the table says allowBlank, and a table or flow
+ * that cannot be read at its size is refused, never squeezed (structureFit).
  *
  * Ids are stable: reordering two blocks moves their place and their turn in the
  * reveal, never their ids, so a sound cued on a block's id follows it.
@@ -1385,10 +1449,11 @@ const __x = {};
  * is its kind's weight, scaled to fit, never under its minimum share of the
  * frame (a chart 15 %, a callout 8 %, text 5 %): a mix that cannot fit is refused.
  */
-const LIMITS = Object.freeze({ blocks: 6, text: 600, callout: 240, alt: 300, bars: 8, label: 40, title: 120, statLabel: 80, quote: 240, attribution: 80, items: 6, minItems: 2, item: 60, unit: 12 });
-const KINDS = Object.freeze(['text', 'callout', 'stat', 'quote', 'checklist', 'chart', 'image']);
-const WEIGHT = { text: 1, callout: 1.1, stat: 1.6, quote: 1.6, checklist: 2, chart: 2.6, image: 3 };
-const MIN_SHARE = { text: 0.05, callout: 0.08, stat: 0.12, quote: 0.1, checklist: 0.14, chart: 0.15, image: 0.15 };
+const LIMITS = Object.freeze({ blocks: 6, text: 600, callout: 240, alt: 300, bars: 8, label: 40, title: 120, statLabel: 80, quote: 240, attribution: 80, items: 6, minItems: 2, item: 60, unit: 12,
+  columns: 4, minColumns: 2, header: 24, rows: 6, cell: 40, source: 160, steps: 6, minSteps: 2, step: 32, note: 60 });
+const KINDS = Object.freeze(['text', 'callout', 'stat', 'quote', 'checklist', 'chart', 'table', 'flow', 'image']);
+const WEIGHT = { text: 1, callout: 1.1, stat: 1.6, quote: 1.6, checklist: 2, chart: 2.6, table: 3, flow: 2.2, image: 3 };
+const MIN_SHARE = { text: 0.05, callout: 0.08, stat: 0.12, quote: 0.1, checklist: 0.14, chart: 0.15, table: 0.16, flow: 0.12, image: 0.15 };
 const TEXT_SIZES = ['title', 'body', 'caption'];
 const ID = /^[a-z0-9][a-z0-9-]{0,31}$/;
 
@@ -1441,6 +1506,44 @@ function blockProblems(blocks) {
           if (!(Number.isFinite(x?.value) && x.value >= 0)) out.push(`${at}: bar ${j + 1} needs a value of 0 or more`);
         });
         break;
+      case 'table': {
+        extra(['title', 'columns', 'rows', 'source', 'date', 'allowBlank']);
+        if (b.title !== undefined && !str(b.title, LIMITS.title)) out.push(`${at}: title up to ${LIMITS.title} characters`);
+        const cols = Array.isArray(b.columns) ? b.columns : [], seen = new Set();
+        if (cols.length < LIMITS.minColumns || cols.length > LIMITS.columns) out.push(`${at}: ${LIMITS.minColumns}–${LIMITS.columns} columns`);
+        cols.forEach((c, j) => {
+          if (!str(c?.label, LIMITS.header)) { out.push(`${at}: column ${j + 1} needs a header of 1–${LIMITS.header} characters`); return; }
+          if (seen.has(c.label.trim().toLowerCase())) out.push(`${at}: two columns are headed "${c.label}"`);
+          seen.add(c.label.trim().toLowerCase());
+          if (c.align !== undefined && !['start', 'end'].includes(c.align)) out.push(`${at}: column ${j + 1}: align is start or end`);
+        });
+        if (!Array.isArray(b.rows) || !b.rows.length || b.rows.length > LIMITS.rows) out.push(`${at}: 1–${LIMITS.rows} rows`);
+        else b.rows.forEach((row, j) => {
+          if (!Array.isArray(row) || row.length !== cols.length) { out.push(`${at}: row ${j + 1} needs one cell for each of the ${cols.length} columns`); return; }
+          row.forEach((x, k) => {
+            if (typeof x !== 'string' || x.length > LIMITS.cell) out.push(`${at}: row ${j + 1}, column ${k + 1} is text of up to ${LIMITS.cell} characters`);
+            else if (!x.trim() && b.allowBlank !== true) out.push(`${at}: row ${j + 1}, column ${k + 1} is empty: fill it, or set allowBlank`);
+          });
+        });
+        if (b.source !== undefined && !str(b.source, LIMITS.source)) out.push(`${at}: source up to ${LIMITS.source} characters`);
+        if (b.date !== undefined && !(/^\d{4}-\d{2}-\d{2}$/.test(b.date) && !Number.isNaN(Date.parse(b.date)))) out.push(`${at}: date is YYYY-MM-DD`);
+        if (b.date !== undefined && b.source === undefined) out.push(`${at}: a date needs a source`);
+        break;
+      }
+      case 'flow': {
+        extra(['title', 'direction', 'steps']);
+        if (b.title !== undefined && !str(b.title, LIMITS.title)) out.push(`${at}: title up to ${LIMITS.title} characters`);
+        if (!['right', 'down'].includes(b.direction)) out.push(`${at}: direction is right or down`);
+        const seen = new Set();
+        if (!Array.isArray(b.steps) || b.steps.length < LIMITS.minSteps || b.steps.length > LIMITS.steps) out.push(`${at}: ${LIMITS.minSteps}–${LIMITS.steps} steps`);
+        else b.steps.forEach((x, j) => {
+          if (!str(x?.label, LIMITS.step)) { out.push(`${at}: step ${j + 1} needs a label of 1–${LIMITS.step} characters`); return; }
+          if (seen.has(x.label.trim().toLowerCase())) out.push(`${at}: two steps are called "${x.label}"`);
+          seen.add(x.label.trim().toLowerCase());
+          if (x.note !== undefined && !str(x.note, LIMITS.note)) out.push(`${at}: step ${j + 1}: note up to ${LIMITS.note} characters`);
+        });
+        break;
+      }
       case 'image': extra(['src', 'alt']);
         if (!(typeof b.src === 'string' && /^[\w./-]+\.(png|jpe?g|webp|svg)$/i.test(b.src) && !b.src.includes('..') && !/^[a-z]+:/i.test(b.src))) out.push(`${at}: src must be an image file in the film folder (no URLs)`);
         if (!str(b.alt, LIMITS.alt)) out.push(`${at}: alt text of 1–${LIMITS.alt} characters says what the picture shows`);
@@ -1491,6 +1594,35 @@ function layoutBlocks(blocks, { width = 1920, height = 1080, margin = 160, top =
 /** Each block's reveal time: its own `at`, else `at` + its turn × `stagger`. [{ id, t }] in block order. */
 const blockCues = (blocks, { at = 0, stagger = 0.6 } = {}) => blocks.map((b, i) => ({ id: b.id, t: b.at ?? at + i * stagger }));
 
+/**
+ * Why a table or flow cannot be read in a w × h box with text of `font` px, as
+ * plain strings. Widths are counted at 0.56 em a character, on the safe side.
+ */
+function structureFit(b, { w, h, font = 26 } = {}) {
+  const out = [], chars = (px) => Math.max(0, Math.floor(px / (font * 0.56))), line = font * 1.3;
+  const need = (px, less) => { if (px > h + 0.5) out.push(`"${b.id}" (${b.kind}) needs ${Math.round(px)} px of height and has ${Math.round(h)}: ${less}, or give it its own scene`); };
+  if (b.kind === 'table') {
+    const max = chars(w / b.columns.length - 32);
+    b.columns.forEach((c, j) => { if (c.label.length > max) out.push(`"${b.id}": column ${j + 1}'s header has ${c.label.length} characters; ${b.columns.length} columns fit ${max} each here`); });
+    b.rows.forEach((row, i) => row.forEach((x, j) => { if (x.length > max) out.push(`"${b.id}": row ${i + 1}, column ${j + 1} has ${x.length} characters; ${b.columns.length} columns fit ${max} each here`); }));
+    need((b.title ? font * 1.9 : 0) + (1 + b.rows.length) * line * 1.35 + (b.source ? line * 1.2 : 0), 'use fewer rows');
+  } else if (b.kind === 'flow') {
+    const n = b.steps.length, right = b.direction === 'right', box = right ? (w - (n - 1) * 64) / n : w * 0.48, max = chars(box - 36), noteMax = chars(right ? box : w * 0.48), lines = right ? 3 : 2;
+    // A label may break between words, on to a second line.
+    const breaks = (text, width) => { let l = 1, c = 0; for (const x of text.split(/\s+/)) { if (x.length > width) return Infinity; if (c && c + 1 + x.length > width) { l++; c = x.length; } else c += (c ? 1 : 0) + x.length; } return l; };
+    b.steps.forEach((x, i) => {
+      if (breaks(x.label, max) > 2) out.push(`"${b.id}": step ${i + 1}'s label does not fit two lines of ${max} characters${right ? '; use direction "down", shorter labels or fewer steps' : ''}`);
+      if (x.note && breaks(x.note, noteMax) > lines) out.push(`"${b.id}": step ${i + 1}'s note needs more than ${lines} lines of ${noteMax} characters`);
+    });
+    const notes = b.steps.some((x) => x.note);
+    need((b.title ? font * 1.9 : 0) + (right ? line * 2 + 36 + (notes ? line * 3 + 16 : 0) : n * (line * 1.2 + 24) + (n - 1) * 26), 'use fewer steps');
+  }
+  return out;
+}
+
+/** When each row of a table or step of a flow appears: [{ id: '<block>:row-2', t }]; the first comes with its block. */
+const partCues = (b, t, each = 0.45) => (b.kind === 'table' ? b.rows.map((_, i) => ({ id: `${b.id}:row-${i + 1}`, t: t + 0.25 + i * each })) : b.kind === 'flow' ? b.steps.map((_, i) => ({ id: `${b.id}:step-${i + 1}`, t: t + i * each })) : []);
+
 /** What the blocks show once revealed, for the reading check and the captions' fallback. */
 function blockText(b) {
   switch (b.kind) {
@@ -1499,6 +1631,8 @@ function blockText(b) {
     case 'quote': return `${b.text}${b.attribution ? ` ${b.attribution}` : ''}`;
     case 'checklist': return b.items.join('. ');
     case 'chart': return [b.title, ...b.bars.map((x) => `${x.label} ${x.value}${b.unit ?? ''}`)].filter(Boolean).join('. ');
+    case 'table': return [b.title, ...b.rows.map((row) => row.map((x, j) => `${b.columns[j].label}: ${x}`).join(', ')), b.source ? `Source: ${b.source}${b.date ? `, ${b.date}` : ''}` : null].filter(Boolean).join('. ');
+    case 'flow': return [b.title, b.steps.map((x, i) => `${i + 1} ${x.label}${x.note ? ` (${x.note})` : ''}`).join(' → ')].filter(Boolean).join('. ');
     case 'image': return '';
   }
   return '';
@@ -1506,10 +1640,12 @@ function blockText(b) {
 __x["blockProblems"] = blockProblems;
 __x["checkedBlocks"] = checkedBlocks;
 __x["layoutBlocks"] = layoutBlocks;
+__x["structureFit"] = structureFit;
 __x["blockText"] = blockText;
 __x["LIMITS"] = LIMITS;
 __x["KINDS"] = KINDS;
 __x["blockCues"] = blockCues;
+__x["partCues"] = partCues;
 return __x;
 })();
 
@@ -12614,7 +12750,7 @@ const { CAMERA, CAMERA_MOVES, toCanvasMatrix } = __m[4];
 const { counterText, checkedCounter } = __m[1];
 const { ease } = __m[0];
 const beat = __m[5];
-const { layoutBlocks, blockCues, checkedBlocks } = __m[7];
+const { layoutBlocks, blockCues, checkedBlocks, partCues, structureFit } = __m[7];
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const css = (el, style) => { Object.assign(el.style, style); return el; };
@@ -12875,13 +13011,55 @@ const BLOCK_STYLE = {
   text: { title: 'var(--video-size-scene-title)', body: 'var(--video-size-body-max)', caption: 'var(--video-size-mono-label-max)' },
 };
 
+/** A table: the header and rule first, then row by row. Returns draw(k), where k(t0) is how far in something due at t0 is. */
+function tableBlock(box, b, due, { font, muted, accent, ground }) {
+  css(box, { justifyContent: 'flex-start' });
+  if (b.title) box.appendChild(make('div', { font: `600 ${Math.round(font * 1.25)}px/1.3 var(--video-font-headline)`, marginBottom: `${Math.round(font * 0.3)}px` }, b.title));
+  const row = (cells, style) => {
+    const el = box.appendChild(make('div', { display: 'grid', gridTemplateColumns: `repeat(${b.columns.length}, 1fr)`, padding: `${Math.round(font * 0.22)}px 0`, ...style }));
+    cells.forEach((x, j) => el.appendChild(make('span', { padding: '0 16px', whiteSpace: 'nowrap', textAlign: b.columns[j].align === 'end' ? 'right' : 'left', fontVariantNumeric: 'tabular-nums', fontWeight: j === 0 ? '600' : 'inherit' }, x)));
+    return el;
+  };
+  row(b.columns.map((c) => c.label), { font: `500 ${font}px/1.3 var(--video-font-label)`, color: muted, borderBottom: `3px solid ${accent}` });
+  const rows = b.rows.map((cells) => row(cells, { font: `400 ${font}px/1.3 var(--video-font-body)`, borderBottom: `1px solid var(--video-${ground}-rule, ${muted})` }));
+  if (b.source) box.appendChild(make('div', { font: `400 ${Math.max(20, Math.round(font * 0.8))}px/1.3 var(--video-font-label)`, color: muted, marginTop: `${Math.round(font * 0.4)}px`, padding: '0 16px' }, `Source: ${b.source}${b.date ? ` · ${b.date}` : ''}`));
+  return (k) => rows.forEach((el, i) => { const v = k(due[i].t); css(el, { opacity: v.toFixed(3), transform: v < 1 ? `translateX(${((v - 1) * 18).toFixed(1)}px)` : '' }); });
+}
+
+/** A process: boxes joined by arrows, each arrow drawn just before the box it leads to. */
+function flowBlock(box, b, due, { font, muted, accent, ground }) {
+  const right = b.direction === 'right', n = b.steps.length, notes = b.steps.some((s) => s.note);
+  if (b.title) box.appendChild(make('div', { font: `600 ${Math.round(font * 1.25)}px/1.3 var(--video-font-headline)`, marginBottom: `${Math.round(font * 0.5)}px` }, b.title));
+  const line = box.appendChild(make('div', { display: 'flex', flexDirection: right ? 'row' : 'column', alignItems: right ? 'flex-start' : 'stretch' }));
+  const card = (s) => make('div', { display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', minHeight: right ? `${Math.round(font * 2.6 + 36)}px` : `${Math.round(font * 1.5 + 24)}px`, boxSizing: 'border-box', padding: '8px 18px', border: `2px solid ${accent}`, borderRadius: '10px', background: `var(--video-${ground})`, font: `600 ${font}px/1.3 var(--video-font-body)` }, s.label);
+  const note = (s, style) => make('div', { font: `400 ${Math.max(20, Math.round(font * 0.88))}px/1.3 var(--video-font-body)`, color: muted, ...style }, s.note ?? '');
+  const steps = b.steps.map((s, i) => {
+    let arrow = null, stroke = null;
+    if (i) {
+      arrow = line.appendChild(make('div', right ? { width: '64px', flex: 'none', height: `${Math.round(font * 2.6 + 36)}px`, display: 'flex', alignItems: 'center' } : { height: '26px', width: notes ? '48%' : '100%' }));
+      arrow.innerHTML = right ? '<svg width="64" height="24" viewBox="0 0 64 24" fill="none"><path d="M6 12H56M46 4l10 8-10 8" pathLength="1"/></svg>' : '<svg width="100%" height="26" viewBox="0 0 24 26" fill="none"><path d="M12 1V23M5 15l7 8 7-8" pathLength="1"/></svg>';
+      stroke = css(arrow.querySelector('path'), { stroke: accent, strokeWidth: '3', strokeDasharray: '1', strokeLinecap: 'round', strokeLinejoin: 'round' });
+    }
+    const part = line.appendChild(make('div', right ? { flex: '1 1 0', minWidth: '0' } : { display: 'grid', gridTemplateColumns: notes ? '48% 48%' : '1fr', gap: '4%', alignItems: 'center' }));
+    part.appendChild(card(s));
+    if (notes) part.appendChild(note(s, right ? { marginTop: '16px', textAlign: 'center' } : {}));
+    return { part, stroke, arrow };
+  });
+  return (k) => steps.forEach(({ part, stroke, arrow }, i) => {
+    const v = k(due[i].t);
+    css(part, { opacity: v.toFixed(3), transform: v < 1 ? (right ? `translateX(${((v - 1) * 20).toFixed(1)}px)` : `translateY(${((v - 1) * 12).toFixed(1)}px)`) : '' });
+    if (stroke) { const a = k(due[i].t - 0.25); stroke.style.strokeDashoffset = (1 - a).toFixed(3); arrow.style.opacity = a > 0.001 ? '1' : '0'; }
+  });
+}
+
 /**
  * Typed blocks laid out for the stage and revealed in turn (motion/blocks.mjs):
  *   const blocks = GFX.blocks($('facts'), [{ id: 'k', kind: 'stat', value: 17, suffix: ' weeks', label: 'to the first release' }, …], { at: 14.8 });
  * `el` is the area under the scene's heading. Returns render(t), with
- * render.events: one per block ({ name: id, t }), for GFX.cue.
+ * render.events: one per block ({ name: id, t }), and one per table row and flow
+ * step ('<id>:row-2', '<id>:step-2'), for GFX.cue. `each` is the time between them.
  */
-function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 0.5, gap = 28, ground = 'stage' } = {}) {
+function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 0.5, gap = 28, ground = 'stage', each = 0.45 } = {}) {
   checkedBlocks(blocks);
   const width = el.clientWidth || 1600, height = el.clientHeight || 600;
   const boxes = layoutBlocks(blocks, { width, height, margin: 0, top: 0, bottom: 0, gap });
@@ -12891,7 +13069,7 @@ function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 0.5, ga
   const parts = blocks.map((b, i) => {
     const r = boxes[i], box = el.appendChild(make('div', { position: 'absolute', left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, color: ink, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center' }));
     box.dataset.block = b.id;
-    const step = [];
+    const step = [], timed = [];
     if (b.kind === 'text') {
       const p = box.appendChild(make('div', { font: `${b.size === 'title' ? 600 : 400} ${BLOCK_STYLE.text[b.size ?? 'body']}/1.2 var(--video-font-${b.size === 'title' ? 'headline' : b.size === 'caption' ? 'label' : 'body'})` }));
       if (b.accent) { const [x, y] = b.text.split(b.accent); p.append(x, make('em', { color: accent, fontStyle: 'normal' }, b.accent), y); } else p.textContent = b.text;
@@ -12926,23 +13104,31 @@ function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 0.5, ga
         return { bar, val, v: x.value / max, x };
       });
       step.push((k) => rows.forEach(({ bar, val, v, x }) => { bar.style.transform = `scaleX(${(v * k).toFixed(4)})`; val.textContent = `${(x.value * k).toFixed(Number.isInteger(x.value) ? 0 : 1)}${b.unit ?? ''}`; }));
+    } else if (b.kind === 'table' || b.kind === 'flow') {
+      const px = (name, d) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || d, least = px('--video-size-mono-label-max', 26), most = px('--video-size-body-max', 36);
+      // As large as the box allows, between the label size and the body size.
+      let font = Math.max(least, most); while (font > least && structureFit(b, { w: r.w, h: r.h, font }).length) font = Math.max(least, font - 1);
+      const bad = structureFit(b, { w: r.w, h: r.h, font });
+      if (bad.length) throw new Error(`blocks: ${bad.join('; ')}`);
+      timed.push((b.kind === 'table' ? tableBlock : flowBlock)(box, b, partCues(b, cues[i].t, each), { font, ink, muted, accent, ground }));
     } else if (b.kind === 'image') {
       const img = box.appendChild(make('img', { width: '100%', height: '100%', objectFit: 'contain' }));
       img.src = b.src; img.alt = b.alt;
     }
-    return { box, step, cue: cues[i] };
+    return { box, step, timed, cue: cues[i] };
   });
   const render = (t) => {
-    for (const { box, step, cue } of parts) {
+    for (const { box, step, timed, cue } of parts) {
       const k = reducedMotion(root) ? (t >= cue.t ? 1 : 0) : clamp01((t - cue.t) / reveal), e = ease('ease-out', k);
       box.style.opacity = e.toFixed(3);
       box.style.transform = e < 1 ? `translateY(${((1 - e) * 24).toFixed(1)}px)` : '';
       box.style.visibility = e > 0.001 ? 'visible' : 'hidden';
       const grow = reducedMotion(root) ? (t >= cue.t ? 1 : 0) : ease('ease-out', clamp01((t - cue.t - reveal * 0.4) / 1.2));
       for (const s of step) s(grow);
+      for (const s of timed) s((t0) => (reducedMotion(root) ? (t >= cue.t ? 1 : 0) : ease('ease-out', clamp01((t - t0) / reveal))));
     }
   };
-  render.events = cues.map((c) => ({ name: c.id, t: c.t }));
+  render.events = cues.flatMap((c, i) => [{ name: c.id, t: c.t }, ...partCues(blocks[i], c.t, each).map((p) => ({ name: p.id, t: p.t }))]);
   render(at);
   return render;
 }
@@ -12961,8 +13147,519 @@ __x["mountBlocks"] = mountBlocks;
 return __x;
 })();
 
-// ── player.mjs ────────────────────────────────────────────────────────────
+// ── sim.mjs ───────────────────────────────────────────────────────────────
 __m[76] = (function () {
+'use strict';
+const __x = {};
+/**
+ * Simulation scenes, the pure part: which simulation second and which camera
+ * each film second shows. GFX.sim (dom side: sim-mount.mjs) draws them with the
+ * 3D runtime that `npm run sim` builds; this module needs neither.
+ *
+ * A scene runs on two clocks. The camera, captions and callouts read FILM time;
+ * the trucks, people and loads read SIMULATION time, mapped from it here. So a
+ * shot can run a minute of work in five seconds, slow a docking down, or stop
+ * the world while the camera keeps moving.
+ *
+ *   shots: [
+ *     { at: 2,  sim: [0, 40],  camera: { kind: 'orbit', … } },       40 simulated seconds over this shot
+ *     { at: 9,  speed: 2,      camera: { kind: 'follow', … } },      go on from 40 s, twice real time
+ *     { at: { word: 'stops' }, speed: 0, camera: { kind: 'orbit' } }, hold; anchored to a narrated word
+ *   ]
+ *
+ * A shot lasts until the next one starts (the last, until the scene ends).
+ * `time: [[film, sim], …]` replaces every shot's own clock when a scene needs
+ * one curve across its cuts.
+ */
+const SHOT_KINDS = Object.freeze(['keys', 'orbit', 'dolly', 'crane', 'follow', 'hold']);
+const num = (v) => typeof v === 'number' && Number.isFinite(v);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const clean = (w) => String(w).toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * The film second a narrated word starts (or ends) at. `words` is
+ * [{ take, text, start, end }] in film seconds (npm run sim writes it from
+ * narration/manifest.json as window.SIM_WORDS).
+ *   anchor: { word, take?, nth? (1), edge? ('start' | 'end'), offset? (0), or? }
+ * `or` is the time to use when the film has no narration yet. A word that the
+ * narration does not say is an error, never a guess.
+ */
+function wordTime(anchor, words = []) {
+  if (num(anchor)) return anchor;
+  if (!anchor || typeof anchor.word !== 'string' || !anchor.word.trim()) throw new Error('a time is a number of film seconds, or { word, take?, nth?, offset?, or? }');
+  const want = anchor.word.trim().split(/\s+/).map(clean), off = anchor.offset ?? 0;
+  const pool = words.filter((w) => !anchor.take || w.take === anchor.take);
+  if (!pool.length) {
+    if (num(anchor.or)) return anchor.or + off;
+    throw new Error(`no narrated words${anchor.take ? ` in take "${anchor.take}"` : ''} to anchor "${anchor.word}" to: narrate the film, run npm run sim, or give the anchor an "or" time`);
+  }
+  let left = anchor.nth ?? 1;
+  for (let i = 0; i + want.length <= pool.length; i++) {
+    if (!want.every((x, j) => clean(pool[i + j].text) === x && pool[i + j].take === pool[i].take)) continue;
+    if (--left === 0) return (anchor.edge === 'end' ? pool[i + want.length - 1].end : pool[i].start) + off;
+  }
+  throw new Error(`the narration${anchor.take ? ` of "${anchor.take}"` : ''} does not say "${anchor.word}"${(anchor.nth ?? 1) > 1 ? ` ${anchor.nth} times` : ''}`);
+}
+
+/** Every problem with a scene's shots as plain strings (empty when they are fine). */
+function shotProblems(shots) {
+  if (!Array.isArray(shots) || !shots.length) return ['a simulation scene needs at least one shot'];
+  const out = [];
+  shots.forEach((s, i) => {
+    const at = `shot ${i + 1}${s?.id ? ` ("${s.id}")` : ''}`;
+    if (!s || typeof s !== 'object') { out.push(`${at} is not an object`); return; }
+    for (const k of Object.keys(s)) if (!['id', 'at', 'd', 'sim', 'speed', 'camera', 'tall', 'square', 'title', 'note'].includes(k)) out.push(`${at}: "${k}" is not a setting of a shot`);
+    if (s.sim !== undefined && s.speed !== undefined) out.push(`${at}: give sim or speed, not both`);
+    if (s.sim !== undefined && !(Array.isArray(s.sim) && s.sim.length === 2 && s.sim.every((x) => num(x) && x >= 0))) out.push(`${at}: sim is [from, to] in simulation seconds`);
+    if (s.speed !== undefined && !num(s.speed)) out.push(`${at}: speed is simulated seconds per film second (0 holds)`);
+    if (!s.camera || !SHOT_KINDS.includes(s.camera.kind)) out.push(`${at}: camera.kind must be one of ${SHOT_KINDS.join(', ')}`);
+    else for (const k of ['start', 'end']) if (k in s.camera) out.push(`${at}: the camera's ${k} comes from the shot's own "at"`);
+  });
+  return out;
+}
+
+/**
+ * Shots on the film's clock: [{ id, start, end, sim: [a, b], camera, … }].
+ * With every `at` left out, the shots share [at, until] by their `d` weights
+ * (a starter's own tour is written that way, so it fits any window).
+ */
+function planShots(shots, { at, until, words = [] } = {}) {
+  const p = shotProblems(shots);
+  if (p.length) throw new Error(`simulation shots: ${p.join('; ')}`);
+  if (!(until > at)) throw new Error(`a simulation scene needs at and until (film seconds), until after at; got ${at} and ${until}`);
+  const free = shots.every((s) => s.at === undefined);
+  const total = shots.reduce((sum, s) => sum + (s.d ?? 1), 0);
+  let t = at, sim = 0;
+  const starts = shots.map((s, i) => {
+    if (free) { const now = t; t += ((s.d ?? 1) / total) * (until - at); return now; }
+    if (s.at === undefined && i > 0) throw new Error(`shot ${i + 1} has no "at": give every shot one, or none`);
+    return s.at === undefined ? at : wordTime(s.at, words);
+  });
+  return shots.map((s, i) => {
+    const start = starts[i], end = i + 1 < shots.length ? starts[i + 1] : until;
+    if (start < at - 1e-6 || !(end > start)) throw new Error(`shot ${i + 1}${s.id ? ` ("${s.id}")` : ''} runs from ${start.toFixed(2)}s to ${end.toFixed(2)}s: shots must be in order, inside ${at}–${until}s`);
+    const range = s.sim ?? [sim, sim + (s.speed ?? 1) * (end - start)];
+    if (range[1] < 0) throw new Error(`shot ${i + 1} runs the simulation back past its start`);
+    sim = range[1];
+    return { ...s, index: i, start, end, sim: range };
+  });
+}
+
+/** The simulation second at film second t: a pure function, so any frame can be drawn first. */
+function simTime(plan, t, keys = null) {
+  if (keys) {
+    if (t <= keys[0][0]) return keys[0][1];
+    for (let i = 1; i < keys.length; i++) if (t <= keys[i][0]) { const [a, x] = keys[i - 1], [b, y] = keys[i]; return x + ((y - x) * (t - a)) / (b - a); }
+    return keys.at(-1)[1];
+  }
+  const s = shotAt(plan, t), k = clamp((t - s.start) / (s.end - s.start), 0, 1);
+  return Math.max(0, s.sim[0] + (s.sim[1] - s.sim[0]) * k);
+}
+
+/** Checked `time` keys, or null. */
+function timeKeys(keys, words = []) {
+  if (keys === undefined || keys === null) return null;
+  if (!Array.isArray(keys) || keys.length < 2) throw new Error('time must be a list of at least two [film, simulation] pairs');
+  const out = keys.map((k) => { if (!Array.isArray(k) || !num(k[1]) || k[1] < 0) throw new Error('time: each key is [film second or word anchor, simulation second]'); return [wordTime(k[0], words), k[1]]; });
+  for (let i = 1; i < out.length; i++) if (!(out[i][0] > out[i - 1][0])) throw new Error('time: film seconds must increase');
+  return out;
+}
+
+/** The shot on screen at film second t (the first before the scene, the last after). */
+function shotAt(plan, t) {
+  let cur = plan[0];
+  for (const s of plan) if (s.start <= t + 1e-9) cur = s;
+  return cur;
+}
+
+/** The last simulation second a plan shows (what has to be recorded for follow shots). */
+const simEnd = (plan, keys = null) => Math.max(0, ...(keys ? keys.map((k) => k[1]) : plan.flatMap((s) => s.sim)));
+
+/** The engine's camera shots for a stage of this shape: a shot's `tall` (9:16, 4:5) or `square` settings replace its own. */
+function cameraShots(plan, aspect = 16 / 9) {
+  return plan.map((s) => ({ ...s.camera, ...(aspect < 0.95 ? s.tall : aspect < 1.2 ? s.square ?? s.tall : null), start: s.start, end: s.end }));
+}
+
+/**
+ * Reframes a pose made for 16:9 on a narrower stage, where the same vertical
+ * field of view would cut the sides off. It keeps `keep` of the 16:9 width in
+ * view: first by a wider lens (up to 14° more), then by standing further back.
+ */
+function frameFor(pose, aspect, { fov = 40, keep } = {}) {
+  const base = pose.fov ?? fov;
+  if (aspect >= 16 / 9 - 0.01) return { ...pose, fov: base };
+  const share = keep ?? (aspect < 0.95 ? 0.5 : 0.74);
+  const half = (d) => Math.tan((d * Math.PI) / 360), need = half(base) * (16 / 9) * share;
+  const wide = (Math.atan(need / aspect) * 360) / Math.PI;
+  const lens = clamp(wide, base, base + 14), back = Math.max(1, need / (half(lens) * aspect));
+  const { position: p, target: q } = pose;
+  return { ...pose, fov: lens, position: { x: q.x + (p.x - q.x) * back, y: q.y + (p.y - q.y) * back, z: q.z + (p.z - q.z) * back } };
+}
+
+const PIN_KEYS = ['id', 'on', 'text', 'note', 'from', 'until', 'lift', 'side', 'kpi'];
+/** Checked callouts: { on: [x, y, z] | 'truck:<dock>' | 'node:<id>' | 'vehicle:<fleet>/<i>', text, note?, from, until, lift?, side? }. */
+function checkedPins(pins = [], { at, until, words = [] }) {
+  return pins.map((p, i) => {
+    const bad = Object.keys(p).filter((k) => !PIN_KEYS.includes(k));
+    if (bad.length) throw new Error(`callout ${i + 1}: unknown setting ${bad.join(', ')} (use ${PIN_KEYS.join(', ')})`);
+    if (!(typeof p.on === 'string' && /^(node|truck|vehicle|load):.+/.test(p.on)) && !(Array.isArray(p.on) && p.on.length === 3 && p.on.every(num))) throw new Error(`callout ${i + 1}: "on" is a point [x, y, z] in metres, or a name such as "truck:door-1"`);
+    if (typeof p.text !== 'string' || !p.text.trim() || p.text.length > 60) throw new Error(`callout ${i + 1}: text of 1–60 characters`);
+    if (p.note !== undefined && (typeof p.note !== 'string' || p.note.length > 90)) throw new Error(`callout ${i + 1}: note up to 90 characters`);
+    const from = wordTime(p.from ?? at, words), to = wordTime(p.until ?? until, words);
+    if (!(to > from)) throw new Error(`callout ${i + 1} ("${p.text}") ends before it starts`);
+    return { lift: 2.2, side: 'auto', ...p, from, until: to };
+  });
+}
+
+/**
+ * Where a callout's card goes, in px: above its anchor, on the side with more
+ * room, inside the safe area, and clear of the rectangles in `avoid` (the
+ * figures). Pure, so the card never jitters between renders.
+ */
+function pinLayout(anchor, card, stage, { side = 'auto', margin = 48, gap = 44, avoid = [] } = {}) {
+  const right = side === 'right' || (side === 'auto' && anchor.x < stage.width * 0.56);
+  const x = clamp(right ? anchor.x + gap : anchor.x - gap - card.width, margin, Math.max(margin, stage.width - margin - card.width));
+  let y = clamp(anchor.y - card.height - gap, margin, Math.max(margin, stage.height - margin - card.height));
+  for (const r of avoid) if (x < r.x + r.w + 16 && x + card.width + 16 > r.x && y < r.y + r.h + 16 && y + card.height + 16 > r.y) y = r.y + r.h + 16;
+  return { x, y, right, elbow: { x: right ? x : x + card.width, y: y + card.height } };
+}
+
+/** A simulation figure as text: percent figures are shares (0.42 → 42%), counts are whole. Never guesses a unit. */
+function kpiText(value, unit, { decimals, prefix = '', suffix = '' } = {}) {
+  if (!num(value)) return '–';
+  const v = unit === 'percent' ? value * 100 : value;
+  const d = decimals ?? (unit === undefined ? 1 : 0);
+  return `${prefix}${v.toFixed(d).replace(/\B(?=(\d{3})+(?!\d))/g, (m, _, i, s) => (s.lastIndexOf('.', i) >= 0 ? '' : ','))}${unit === 'percent' ? '%' : ''}${suffix}`;
+}
+
+/** Checked what-if controls: { key, label, min, max, step, value, unit? }. */
+function checkedControls(list = []) {
+  return list.map((c) => {
+    if (!c?.key || !c.label || ![c.min, c.max, c.step, c.value].every(num) || !(c.max > c.min) || !(c.step > 0)) throw new Error(`what-if "${c?.key ?? '?'}": needs key, label, min, max, step and value`);
+    return { unit: '', ...c, value: clamp(c.value, c.min, c.max) };
+  });
+}
+__x["wordTime"] = wordTime;
+__x["shotProblems"] = shotProblems;
+__x["planShots"] = planShots;
+__x["simTime"] = simTime;
+__x["timeKeys"] = timeKeys;
+__x["shotAt"] = shotAt;
+__x["cameraShots"] = cameraShots;
+__x["frameFor"] = frameFor;
+__x["checkedPins"] = checkedPins;
+__x["pinLayout"] = pinLayout;
+__x["kpiText"] = kpiText;
+__x["checkedControls"] = checkedControls;
+__x["SHOT_KINDS"] = SHOT_KINDS;
+__x["simEnd"] = simEnd;
+return __x;
+})();
+
+// ── sim-mount.mjs ─────────────────────────────────────────────────────────
+__m[77] = (function () {
+'use strict';
+const __x = {};
+/**
+ * GFX.sim: a 3D simulation as a part of the film, with the brand's own overlays
+ * on it. The film's page draws it (no video, no iframe), one exact moment at a
+ * time, from the engine that `npm run sim` builds into sim/build/.
+ *
+ *   const yard = GFX.sim($('yard'), 'arrival', {
+ *     at: 4, until: 24,
+ *     shots: [
+ *       { id: 'wide', at: 4, sim: [10, 24], title: 'The yard', camera: { kind: 'orbit', … } },
+ *       { id: 'dock', at: { word: 'reverses', or: 12 }, sim: [44, 70], camera: { … } },
+ *     ],
+ *     pins: [{ on: 'truck:door-live', text: 'Door 5', from: 12, until: 18 }],
+ *     hud: [{ kpi: 'Pallets loaded' }],
+ *   });
+ *   // in window.render:  yard(t);
+ *
+ * render(t) is a pure function of film time: the same t gives the same pixels
+ * from either direction. Models load first: the renderer and the player wait
+ * for GFX.simsReady().
+ *
+ * Where a browser cannot draw WebGL, each shot shows its poster (npm run player
+ * takes them), with the same titles, figures and callout texts.
+ */
+const { cameraShots, checkedControls, checkedPins, frameFor, kpiText, pinLayout, planShots, shotAt, simEnd, simTime, timeKeys } = __m[76];
+const { pageTokens, reducedMotion } = __m[75];
+const { ease } = __m[0];
+
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const css = (el, style) => { Object.assign(el.style, style); return el; };
+const make = (tag, style, text) => { const el = css(document.createElement(tag), style ?? {}); if (text != null) el.textContent = text; return el; };
+const OPTIONS = ['at', 'until', 'shots', 'time', 'pins', 'hud', 'titles', 'place', 'params', 'keep', 'label', 'controls'];
+const QUALITIES = ['draft', 'standard', 'final', 'phone'];
+const FADE = 0.35;
+/** How much of something shown from a to b is in at t: eased in and out at its ends. */
+const shown = (t, a, b, reduced) => (reduced ? (t >= a && t < b ? 1 : 0) : ease('ease-out', clamp01((t - a) / FADE)) * ease('ease-out', clamp01((b - t) / FADE)));
+
+/** The quality this page was asked for (?quality=final), or null. */
+const askedQuality = (root) => { const q = new URLSearchParams(root.location?.search ?? '').get('quality'); return QUALITIES.includes(q) ? q : null; };
+
+function mountSim(root, el, id, o = {}) {
+  const bad = Object.keys(o).filter((k) => !OPTIONS.includes(k));
+  if (bad.length) throw new Error(`sim "${id}": unknown setting ${bad.join(', ')} (use ${OPTIONS.join(', ')})`);
+  if (!el) throw new Error(`sim "${id}": no element to draw in`);
+  const R = root.SIM_RUNTIME, data = root.SIM_DATA, words = root.SIM_WORDS ?? [];
+  if (!data || !R) throw new Error(`sim "${id}": sim/build is not loaded: run npm run sim, and load sim/build/data.js and sim/build/sim.js after lib/motion.js`);
+  if (!data.sims[id]) throw new Error(`no simulation "${id}" in sims.json (it has ${Object.keys(data.sims).join(', ')})`);
+  const { at = 0, until } = o, plan = planShots(o.shots ?? R.tourOf(id), { at, until, words }), keys = timeKeys(o.time, words);
+  const pins = checkedPins(o.pins, { at, until, words }), controls = checkedControls(o.controls ?? R.controlsOf(id));
+  const params = Object.fromEntries(controls.filter((c) => o.params?.[c.key] !== undefined).map((c) => [c.key, o.params[c.key]]));
+  for (const k of Object.keys(o.params ?? {})) if (!controls.some((c) => c.key === k)) throw new Error(`sim "${id}": no setting "${k}" (it has ${controls.map((c) => c.key).join(', ') || 'none'})`);
+  const hud = (o.hud ?? []).map((h) => (typeof h === 'string' ? { kpi: h } : h));
+  const index = (root.SIMS ??= []).length, w = () => el.clientWidth || 1920, h = () => el.clientHeight || 1080;
+  const clock = (t) => simTime(plan, t, keys), aspect = () => w() / h(), tall = aspect() < 0.95, square = !tall && aspect() < 1.2;
+  // On a phone's tall stage the top and the bottom are under the player's own buttons.
+  const headroom = tall ? '13%' : null, footroom = tall ? '21%' : null;
+
+  // ---- the layers: 3D, then callouts, then words
+  if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+  const box = el.appendChild(make('div', { position: 'absolute', inset: '0', overflow: 'hidden', background: 'var(--video-stage)' }));
+  const view = box.appendChild(make('div', { position: 'absolute', inset: '0' })), poster = box.appendChild(make('img', { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: 'cover', display: 'none' }));
+  poster.alt = o.label ?? plan.map((s) => s.title).filter(Boolean).join('. ') ?? id;
+  const over = box.appendChild(make('div', { position: 'absolute', inset: '0', pointerEvents: 'none' }));
+  const margin = `calc(var(--video-margin) * ${tall ? 0.45 : 0.5})`;
+  const plate = { background: 'var(--video-stage)', color: 'var(--video-stage-text)', borderRadius: '10px' };
+
+  const svg = over.appendChild(document.createElementNS('http://www.w3.org/2000/svg', 'svg'));
+  css(svg, { position: 'absolute', inset: '0', width: '100%', height: '100%', overflow: 'visible' });
+  const cards = pins.map((p) => {
+    const line = svg.appendChild(document.createElementNS(svg.namespaceURI, 'polyline')), dot = svg.appendChild(document.createElementNS(svg.namespaceURI, 'circle'));
+    for (const [k, v] of Object.entries({ fill: 'none', 'stroke-width': 3, 'stroke-linejoin': 'round' })) line.setAttribute(k, v);
+    line.style.stroke = 'var(--video-stage-text)'; dot.setAttribute('r', 8); css(dot, { fill: 'var(--video-accent)', stroke: 'var(--video-stage-text)', strokeWidth: '3' });
+    const card = over.appendChild(make('div', { ...plate, position: 'absolute', left: '0', top: '0', padding: '14px 20px', borderLeft: '6px solid var(--video-accent-on-stage)', borderRadius: '0 10px 10px 0', maxWidth: tall ? '70%' : '32%', boxSizing: 'border-box' }));
+    card.appendChild(make('div', { font: '600 calc(var(--video-size-body-max) * .86)/1.2 var(--video-font-body)' }, p.text));
+    const note = card.appendChild(make('div', { font: '400 max(var(--video-size-mono-label-min), var(--video-size-readable-floor))/1.3 var(--video-font-label)', color: 'var(--video-stage-muted)', marginTop: '4px', fontVariantNumeric: 'tabular-nums' }, p.note ?? ''));
+    if (!p.note && !p.kpi) note.style.display = 'none';
+    return { p, line, dot, card, note, size: null };
+  });
+
+  const named = o.titles === false ? [] : plan.filter((s) => s.title);
+  const titles = named.map((s) => {
+    const t = over.appendChild(make('div', { ...plate, position: 'absolute', left: margin, bottom: footroom ?? margin, padding: '20px 30px', maxWidth: tall ? '84%' : square ? '72%' : '46%', boxSizing: 'border-box', borderBottom: '6px solid var(--video-accent-on-stage)', borderRadius: '10px 10px 0 0' }));
+    t.appendChild(make('div', { font: '600 calc(var(--video-size-scene-title) * .68)/1.12 var(--video-font-headline)' }, s.title));
+    if (s.note) t.appendChild(make('div', { font: '400 var(--video-size-mono-label-max)/1.35 var(--video-font-body)', color: 'var(--video-stage-muted)', marginTop: '8px' }, s.note));
+    return { s, t };
+  });
+  const strip = hud.length ? over.appendChild(make('div', { position: 'absolute', right: margin, display: 'flex', flexDirection: 'row-reverse', gap: '14px', ...(o.place === 'bottom' && !tall ? { bottom: margin } : { top: headroom ?? margin }) })) : null;
+  const figures = hud.map((g) => {
+    const c = strip.appendChild(make('div', { ...plate, padding: '14px 22px', textAlign: 'right' })), n = c.appendChild(make('div', { font: '700 calc(var(--video-size-scene-title) * .74)/1.05 var(--video-font-headline)', color: 'var(--video-accent-on-stage)', fontVariantNumeric: 'tabular-nums' }, '–'));
+    c.appendChild(make('div', { font: '400 calc(var(--video-size-mono-label-max) * .88)/1.3 var(--video-font-label)', color: 'var(--video-stage-muted)' }, g.label ?? g.kpi));
+    return { g, c, n };
+  });
+
+  // ---- drawing
+  let stage = null, last = null, drawn = null, hands = false, failed = null;
+  const twin = root.SIMS.filter((p) => p.sim === id).length;
+  const part = { id: twin ? `${id}-${twin + 1}` : id, sim: id, index, plan, window: [at, until], controls, params, box, view, label: o.label ?? data.sims[id].title ?? id };
+  const posterOf = (s) => root.SIM_POSTERS?.[`${index}:${s.index}`] ?? null;
+  const figuresAt = (s) => (stage ? stage.kpis() : (posterOf(s)?.kpis ?? []));
+  const value = (list, g) => { const k = list.find((x) => x.name === (g.kpi ?? g.name)); if (!k && stage) throw new Error(`sim "${id}": no figure "${g.kpi ?? g.name}" (it has ${list.map((x) => x.name).join(', ')})`); return k ? kpiText(k.value, k.unit, g) : '–'; };
+  const pose = (t) => frameFor(stage.poseAt(t), aspect(), { keep: o.keep });
+
+  function draw(t) {
+    const s = shotAt(plan, t), reduced = reducedMotion(root), sim = clock(t);
+    if (stage) {
+      if (stage.o.reduced !== reduced) stage.o.reduced = reduced;
+      const key = `${sim.toFixed(5)}|${t.toFixed(5)}|${w()}x${h()}|${reduced}`;
+      if (key !== drawn) { drawn = key; stage.draw(sim, pose(t)); }
+    } else { const p = posterOf(s); poster.style.display = p ? '' : 'none'; if (p && poster.getAttribute('src') !== p.src) poster.src = p.src; }
+    const figs = figures.length || pins.some((p) => p.kpi) ? figuresAt(s) : [], open = shown(t, at + 0.2, until + 1e3, reduced);
+    for (const { g, c, n } of figures) { const k = shown(t, g.from ?? at + 0.2, (g.until ?? until) + (g.until === undefined ? 1e3 : 0), reduced); n.textContent = value(figs, g); css(c, { opacity: Math.min(open, k).toFixed(3) }); }
+    for (const { s: shot, t: e } of titles) { const next = plan[shot.index + 1], k = shown(t, shot.start + (shot.index ? 0.35 : 0.2), (next ? shot.end : until + 1e3) - 0.05, reduced); css(e, { opacity: k.toFixed(3), visibility: k > 0.001 ? 'visible' : 'hidden', transform: k < 1 && t < shot.end - 1 ? `translateY(${Math.round((1 - k) * 18)}px)` : '' }); }
+    let stack = 0;
+    for (const c of cards) {
+      const k = shown(t, c.p.from, c.p.until, reduced), on = k > 0.001;
+      if (c.p.kpi && on) c.note.textContent = value(figs, { kpi: c.p.kpi });
+      const a = on && stage ? stage.project(c.p.on, sim, c.p.lift) : null, foot = on && stage && c.p.lift ? stage.project(c.p.on, sim, 0) : a;
+      const ok = on && (stage ? a?.front && a.inside : true);
+      c.card.style.visibility = ok ? 'visible' : 'hidden'; c.line.style.visibility = c.dot.style.visibility = ok && stage ? 'visible' : 'hidden';
+      if (!ok) continue;
+      c.card.style.opacity = c.line.style.opacity = c.dot.style.opacity = k.toFixed(3);
+      if (!c.size) { const r = c.card.getBoundingClientRect(), k = c.card.offsetWidth / (r.width || 1); css(c.card, { width: `${Math.ceil(r.width * k) + 1}px` }); c.size = { width: c.card.offsetWidth, height: c.card.offsetHeight }; }
+      // With no 3D to point at, the callouts stack under the figures.
+      const at2 = stage ? pinLayout(a, c.size, { width: w(), height: h() }, { side: c.p.side, avoid: strip && o.place !== 'bottom' ? [{ x: strip.offsetLeft, y: strip.offsetTop, w: strip.offsetWidth, h: strip.offsetHeight }] : [] }) : { x: w() * 0.06, y: h() * 0.06 + stack };
+      stack += c.size.height + 16;
+      // Whole pixels: text stays crisp, and Chrome cannot keep a card's edge from an earlier fraction.
+      c.card.style.transform = `translate(${Math.round(at2.x)}px, ${Math.round(at2.y)}px)`;
+      if (stage) {
+        // Up from the object to the card's height, and across: never past the card and back.
+        const mid = at2.y + c.size.height / 2, d = foot.y - a.y, f = d > 1 && mid > a.y ? Math.max(0, Math.min(1, (foot.y - mid) / d)) : 1, bend = { x: foot.x + (a.x - foot.x) * f, y: foot.y - d * f };
+        c.line.setAttribute('points', `${foot.x.toFixed(1)},${foot.y.toFixed(1)} ${bend.x.toFixed(1)},${bend.y.toFixed(1)} ${at2.elbow.x.toFixed(1)},${mid.toFixed(1)}`); c.dot.setAttribute('cx', foot.x.toFixed(1)); c.dot.setAttribute('cy', foot.y.toFixed(1));
+      }
+    }
+  }
+  const render = (t) => { const k = Math.min(until, Math.max(at, t)); last = k; if (!hands) draw(k); };
+
+  // ---- the engine, when this browser can
+  const start = async () => {
+    if (root.SIM_OFF || !R.supported()) { failed = 'this browser cannot draw WebGL'; return; }
+    const tk = pageTokens();
+    await Promise.all([document.fonts.load(`700 64px ${tk.fonts.headline}`), document.fonts.load(`600 32px ${tk.fonts.body}`)]);
+    stage = await R.create(view, id, {
+      colors: tk.colors, fonts: tk.fonts, logo: data.logo, params, quality: askedQuality(root) ?? (root.SIM_LIVE ? R.pickQuality() : 'standard'), reduced: reducedMotion(root),
+      shots: cameraShots(plan, aspect()), clock, until: simEnd(plan, keys), pins: pins.map((p) => p.on),
+      onLost: () => { failed = 'the browser took the 3D canvas away'; stage = null; view.style.display = 'none'; part.onLost?.(); if (last !== null) draw(last); },
+    });
+    const known = stage.kpis().map((k) => k.name);
+    for (const g of [...hud.map((x) => x.kpi), ...pins.map((p) => p.kpi).filter(Boolean)]) if (!known.includes(g)) throw new Error(`sim "${id}": no figure "${g}" (it has ${known.join(', ') || 'none'})`);
+  };
+  part.ready = start().catch((e) => { failed = e.message; part.error = e; stage = null; }).then(() => { drawn = null; for (const c of cards) c.size = null; draw(last ?? at); return part; });
+
+  Object.assign(render, {
+    el, window: [at, until], part, ready: part.ready, simTime: clock,
+    /** The simulation's figure now (after render(t) drew t), as text. */
+    kpi: (name, fmt = {}) => value(figuresAt(shotAt(plan, last ?? at)), { ...fmt, kpi: name }),
+    events: plan.map((s, i) => ({ name: s.id ?? `shot-${i + 1}`, t: s.start })).concat(pins.map((p, i) => ({ name: p.id ?? `pin-${i + 1}`, t: p.from }))),
+    /** For npm run motion -- reading: the words on screen at t. */
+    text: (t) => [...named.filter((s) => t >= s.start && t < s.end).flatMap((s) => [s.title, s.note]), ...pins.filter((p) => t >= p.from && t < p.until).flatMap((p) => [p.text, p.note]), ...hud.map((g) => g.label ?? g.kpi)].filter(Boolean).map((text) => ({ text })),
+  });
+  Object.defineProperties(part, {
+    stage: { get: () => stage }, failed: { get: () => failed }, film: { get: () => last },
+    hands: { get: () => hands, set: (v) => { hands = v; over.style.display = v ? 'none' : ''; drawn = null; if (!v && last !== null) draw(last); } },
+  });
+  root.SIMS.push(part);
+  render(at);
+  return render;
+}
+
+/** Every simulation of the page, loaded and drawn once. Returns the problems, as text. */
+async function simsReady(root) {
+  const parts = await Promise.all((root.SIMS ?? []).map((p) => p.ready));
+  return parts.filter((p) => p.failed).map((p) => ({ id: p.sim, why: p.failed, error: Boolean(p.error) }));
+}
+/** Waits until the 3D frames just drawn are really on their canvases. */
+function simsDrawn(root) {
+  for (const p of root.SIMS ?? []) { const gl = p.stage?.renderer.getContext(); if (gl) gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); }
+}
+__x["mountSim"] = mountSim;
+__x["simsReady"] = simsReady;
+__x["simsDrawn"] = simsDrawn;
+return __x;
+})();
+
+// ── sim-live.mjs ──────────────────────────────────────────────────────────
+__m[78] = (function () {
+'use strict';
+const __x = {};
+/**
+ * The live part of a simulation scene in the player. The film is guided by
+ * default; "Take control" hands the viewer the same simulation, at the same
+ * second and from the same place, full window: run it, move through its time,
+ * change its settings, turn the camera, click a machine. Giving control back
+ * puts the film where it was, to the frame.
+ */
+const { reducedMotion } = __m[75];
+
+const css = (el, style) => { Object.assign(el.style, style); return el; };
+const make = (tag, style, text) => { const el = css(document.createElement(tag), style ?? {}); if (text != null) el.textContent = text; return el; };
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const SPEEDS = [0.5, 1, 2, 4, 8, 16];
+
+/** The controls for the page's simulations. Returns { take(id), release(), key(action), sims }. */
+function simControls(root, { onReturn }) {
+  const parts = (root.SIMS ?? []);
+  const sims = parts.map((p) => ({ id: p.id, from: p.window, label: p.label }));
+  const font = '400 15px/1.35 var(--video-font-label)';
+  const host = document.body.appendChild(make('div', { position: 'fixed', inset: '0', zIndex: '1003', background: 'var(--video-stage)', display: 'none' }));
+  host.tabIndex = -1; host.style.outline = 'none'; host.setAttribute('role', 'region'); host.setAttribute('aria-label', 'The simulation, in your control');
+  const room = host.appendChild(make('div', { position: 'absolute', inset: '0' }));
+  let cur = null, changed = false, timer = null, home = null, ui = null;
+
+  const control = (tag, style, text) => make(tag, { font, color: 'inherit', background: 'transparent', border: '1px solid var(--video-card-muted)', borderRadius: '6px', padding: '8px 12px', cursor: 'pointer', minHeight: '40px', ...style }, text);
+  function panel(part) {
+    const stage = part.stage, small = root.innerWidth < 720;
+    const p = host.appendChild(make('div', { position: 'absolute', zIndex: '2', background: 'var(--video-card)', color: 'var(--video-card-text)', font, borderRadius: '12px', padding: '16px 18px', boxSizing: 'border-box', overflow: 'auto', boxShadow: '0 12px 40px rgba(0,0,0,.28)', ...(small ? { left: '8px', right: '8px', bottom: '8px', maxHeight: '46vh' } : { right: '16px', top: '16px', width: '320px', maxHeight: 'calc(100vh - 32px)' }) }));
+    const back = p.appendChild(control('button', { width: '100%', background: 'var(--video-accent)', color: '#fff', border: '0', fontWeight: '600' }, 'Back to the film'));
+    back.addEventListener('click', onReturn);
+    p.appendChild(make('div', { font: '600 20px/1.2 var(--video-font-headline)', margin: '14px 0 8px' }, part.label));
+    const row = p.appendChild(make('div', { display: 'flex', gap: '8px', alignItems: 'center' }));
+    const play = row.appendChild(control('button', { flex: '1' }, 'Run')); play.addEventListener('click', () => key('sim:play'));
+    const speed = row.appendChild(control('select', { background: 'var(--video-card)' })); speed.setAttribute('aria-label', 'Speed');
+    for (const v of SPEEDS) { const x = speed.appendChild(make('option', {}, `${v}×`)); x.value = v; }
+    speed.value = '1'; speed.addEventListener('change', () => { stage.speed = Number(speed.value); if (stage.playing) stage.play(stage.speed); });
+    const seek = p.appendChild(make('input', { width: '100%', accentColor: 'var(--video-accent)', margin: '10px 0 2px' })); Object.assign(seek, { type: 'range', min: 0, max: stage.duration, step: 0.1 }); seek.setAttribute('aria-label', 'Simulation time');
+    seek.addEventListener('input', () => stage.seek(Number(seek.value)));
+    const time = p.appendChild(make('div', { color: 'var(--video-card-muted)', fontVariantNumeric: 'tabular-nums' }));
+    const kp = p.appendChild(make('dl', { margin: '12px 0', display: 'grid', gridTemplateColumns: '1fr auto', gap: '4px 12px' }));
+    const rows = stage.kpis().map((k) => { kp.append(make('dt', { color: 'var(--video-card-muted)' }, k.name)); return kp.appendChild(make('dd', { margin: '0', fontWeight: '600', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }, '–')); });
+    if (part.controls.length) p.appendChild(make('div', { font: '600 16px/1.2 var(--video-font-headline)', margin: '12px 0 4px' }, 'What if'));
+    const inputs = part.controls.map((c) => {
+      const l = p.appendChild(make('label', { display: 'block', margin: '8px 0' })), head = l.appendChild(make('span', { display: 'flex', justifyContent: 'space-between' }, c.label)), out = head.appendChild(make('b', {}));
+      const i = l.appendChild(make('input', { width: '100%', accentColor: 'var(--video-accent)' })); Object.assign(i, { type: 'range', min: c.min, max: c.max, step: c.step, value: part.params[c.key] ?? c.value });
+      const say = () => { out.textContent = `${i.value}${c.unit ? ` ${c.unit}` : ''}`; }; say();
+      i.addEventListener('input', say);
+      i.addEventListener('change', () => { changed = true; stage.set({ [c.key]: Number(i.value) }); seek.max = stage.duration; tick(); });
+      return { i, c, say };
+    });
+    if (inputs.length) p.appendChild(control('button', { width: '100%' }, 'Film settings again')).addEventListener('click', () => { for (const { i, c, say } of inputs) { i.value = part.params[c.key] ?? c.value; say(); } changed = false; stage.set(Object.fromEntries(inputs.map(({ i, c }) => [c.key, Number(i.value)]))); tick(); });
+    const q = p.appendChild(make('label', { display: 'flex', gap: '8px', alignItems: 'center', margin: '12px 0 4px' })), box = q.appendChild(make('input', {})); Object.assign(box, { type: 'checkbox', checked: stage.quality === 'phone' }); q.append('Light drawing (for a phone or an older computer)');
+    const full = stage.quality === 'phone' ? 'standard' : stage.quality; box.addEventListener('change', () => { stage.setQuality(box.checked ? 'phone' : full); tick(); });
+    const seen = p.appendChild(make('div', { margin: '10px 0 0', padding: '10px 12px', borderLeft: '4px solid var(--video-accent)', color: 'var(--video-card-text)' }, 'Click a machine, a truck or a load to see what it is doing. Drag to turn, wheel or pinch to zoom.')); seen.setAttribute('aria-live', 'polite');
+    return { p, back, play, speed, seek, time, rows, seen };
+  }
+  const value = (k) => (k.unit === 'percent' ? `${Math.round(k.value * 100)}%` : String(Math.round(k.value)).replace(/\B(?=(\d{3})+$)/g, ','));
+  function tick() {
+    const s = cur?.stage; if (!s || !ui) return;
+    if (document.activeElement !== ui.seek) ui.seek.value = s.time;
+    ui.time.textContent = `${clock(s.time)} of ${clock(s.duration)} simulated`;
+    ui.play.textContent = s.playing ? 'Stop' : 'Run';
+    s.kpis().forEach((k, i) => { if (ui.rows[i]) ui.rows[i].textContent = value(k); });
+    if (ui.picked) ui.seen.textContent = s.describe(ui.picked);
+  }
+
+  function take(id) {
+    const part = parts.find((p) => p.id === id);
+    if (!part?.stage || cur) return false;
+    cur = part; changed = false; home = { view: part.view, parent: part.view.parentNode, next: part.view.nextSibling };
+    part.hands = true;
+    host.style.display = ''; room.appendChild(part.view);
+    part.stage.speed ??= 1; part.stage.takeOver(true);
+    ui = panel(part); ui.speed.value = String(part.stage.speed);
+    part.stage.onPick((a) => { if (ui) { ui.picked = a; ui.seen.textContent = a ? part.stage.describe(a) : 'Nothing selected.'; } });
+    if (!reducedMotion(root)) part.stage.play(part.stage.speed);
+    timer = root.setInterval(tick, 200); tick();
+    host.focus({ preventScroll: true }); // the region, not a button: Space runs and stops the simulation
+    return true;
+  }
+  function release() {
+    if (!cur) return;
+    root.clearInterval(timer); ui.p.remove(); ui = null;
+    const part = cur; cur = null;
+    part.stage?.takeOver(false);
+    home.parent.insertBefore(home.view, home.next); host.style.display = 'none';
+    if (part.stage && changed) part.stage.set(Object.fromEntries(part.controls.map((c) => [c.key, part.params[c.key] ?? c.value])));
+    part.hands = false; // draws the film's own moment again
+  }
+  function key(action) {
+    const s = cur?.stage; if (!s) return;
+    switch (action) {
+      case 'sim:play': if (s.playing) s.pause(); else { if (s.time >= s.duration - 0.05) s.seek(0); s.play(s.speed); } break;
+      case 'sim:forward': s.seek(s.time + 5); break;
+      case 'sim:back': s.seek(s.time - 5); break;
+      case 'sim:left': s.turn(-0.12, 0); break;
+      case 'sim:right': s.turn(0.12, 0); break;
+      case 'sim:up': s.turn(0, -0.08); break;
+      case 'sim:down': s.turn(0, 0.08); break;
+      case 'sim:in': s.zoom(0.86); break;
+      case 'sim:out': s.zoom(1 / 0.86); break;
+      case 'sim:reset': s.home(); break;
+    }
+    tick();
+  }
+  for (const p of parts) p.onLost = () => { if (cur === p) onReturn(); };
+  return { sims, take, release, key, get active() { return cur?.id ?? null; }, can: (id) => Boolean(parts.find((p) => p.id === id)?.stage) };
+}
+__x["simControls"] = simControls;
+return __x;
+})();
+
+// ── player.mjs ────────────────────────────────────────────────────────────
+__m[79] = (function () {
 'use strict';
 const __x = {};
 /**
@@ -12977,7 +13674,9 @@ const __x = {};
  *   window.BRANCHES = [{ id, label, from: [a, b], d }]   details offered in a window of the film
  *   window.renderBranch = (id, t) => { … }         draws branch `id` at its local time t
  */
-const { checkedChapters, checkedBranches, chapterAt, branchesAt, reduce, initialState, keyAction, hashFor, parseHash, KEYS } = __m[6];
+const { checkedChapters, checkedBranches, chapterAt, branchesAt, reduce, initialState, keyAction, handsKeyAction, hashFor, parseHash, simAt, KEYS, SIM_KEYS, HANDS_KEYS } = __m[6];
+const { simControls } = __m[78];
+const { simsReady } = __m[77];
 
 const css = (el, style) => { Object.assign(el.style, style); return el; };
 const make = (tag, style, text) => { const el = css(document.createElement(tag), style ?? {}); if (text != null) el.textContent = text; return el; };
@@ -13000,7 +13699,9 @@ function startPlayer(root, { audio: audioSrc } = {}) {
   const chapters = chaptersOf(root, duration), branches = checkedBranches(root.BRANCHES, duration);
   if (branches.length && typeof root.renderBranch !== 'function') throw new Error('this scene offers BRANCHES but has no window.renderBranch(id, t)');
   const reducedQuery = root.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const ctx = { duration, chapters, branches };
+  // Simulation scenes (GFX.sim): a viewer can take control of the one on screen.
+  const live = root.SIMS?.length ? simControls(root, { onReturn: () => dispatch('return') }) : null;
+  const ctx = { duration, chapters, branches, sims: live?.sims ?? [] };
   let state = initialState({ reduced: Boolean(reducedQuery?.matches) });
   root.GFX.reducedOverride = state.reduced;
 
@@ -13027,13 +13728,21 @@ function startPlayer(root, { audio: audioSrc } = {}) {
   scrub.addEventListener('input', () => dispatch({ type: 'seek', t: Number(scrub.value) }));
   const time = bar.appendChild(make('span', { minWidth: '96px', textAlign: 'right', color: 'var(--video-stage-muted)' }));
   const where = bar.appendChild(make('span', { minWidth: '160px', maxWidth: '28vw', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }));
+  // A phone's bar has room for the buttons and the position, not the rest.
+  const narrow = () => { for (const e of [time, where]) e.style.display = root.innerWidth < 640 ? 'none' : ''; };
+  root.addEventListener('resize', narrow); narrow();
   const detail = button('Detail', 'Enter', 'detail');
+  const take = button('Take control', 'T: run this simulation yourself', 'take');
+  css(take, { background: 'var(--video-accent)', color: '#fff', borderColor: 'transparent', fontWeight: '600' });
   button('?', 'Keys (?)', 'help');
   const caption = document.body.appendChild(make('div', { position: 'fixed', left: '50%', bottom: '80px', transform: 'translateX(-50%)', maxWidth: '80vw', padding: '8px 16px', background: 'var(--video-caption-box, var(--video-stage))', color: 'var(--video-caption-text, var(--video-stage-text))', font: '500 22px/1.35 var(--video-font-body)', borderRadius: '6px', zIndex: '999', textAlign: 'center' }));
   const black = document.body.appendChild(make('div', { position: 'fixed', inset: '0', background: '#000', zIndex: '1001', display: 'none' }));
-  const help = document.body.appendChild(make('div', { position: 'fixed', inset: '10vh 20vw auto', padding: '24px 32px', background: 'var(--video-card)', color: 'var(--video-card-text)', font, borderRadius: '10px', zIndex: '1002', display: 'none', boxShadow: '0 20px 60px rgba(0,0,0,.4)' }));
+  const help = document.body.appendChild(make('div', { position: 'fixed', inset: '10vh 20vw auto', padding: '24px 32px', background: 'var(--video-card)', color: 'var(--video-card-text)', font, borderRadius: '10px', zIndex: '1004', display: 'none', boxShadow: '0 20px 60px rgba(0,0,0,.4)' }));
   help.appendChild(make('div', { font: '600 22px/1.2 var(--video-font-headline)', marginBottom: '14px' }, 'Keys'));
-  for (const [keys, what] of KEYS) { const row = help.appendChild(make('div', { display: 'flex', gap: '16px', margin: '4px 0' })); row.append(make('b', { minWidth: '180px' }, keys), make('span', {}, what)); }
+  const keyRows = (list) => { for (const [keys, what] of list) { const row = help.appendChild(make('div', { display: 'flex', gap: '16px', margin: '4px 0' })); row.append(make('b', { minWidth: '180px' }, keys), make('span', {}, what)); } };
+  keyRows(live ? [...KEYS, ...SIM_KEYS] : KEYS);
+  if (live) { help.appendChild(make('div', { font: '600 18px/1.2 var(--video-font-headline)', margin: '14px 0 8px' }, 'While you have control')); keyRows(HANDS_KEYS); }
+  css(help, { maxHeight: '80vh', overflow: 'auto' });
   help.appendChild(make('div', { marginTop: '14px', color: 'var(--video-card-muted)' }, `Chapters: ${chapters.map((c, i) => `${i + 1} ${c.title}`).join(' · ')}`));
 
   const audio = audioSrc ? document.body.appendChild(make('audio', {})) : null;
@@ -13042,7 +13751,9 @@ function startPlayer(root, { audio: audioSrc } = {}) {
   let shown = null;
   const draw = () => {
     const key = state.branch ? `b:${state.branch.id}:${state.branch.t.toFixed(4)}` : `t:${state.t.toFixed(4)}`;
-    if (key !== shown) { shown = key; if (state.branch) root.renderBranch(state.branch.id, state.branch.t); else render(state.t); }
+    if (key !== shown && !state.hands) { shown = key; if (state.branch) root.renderBranch(state.branch.id, state.branch.t); else render(state.t); }
+    const sim = live && !state.branch ? simAt(live.sims, state.t) : null;
+    take.style.display = sim && live.can(sim.id) ? '' : 'none';
     const offered = state.branch ? [] : branchesAt(branches, state.t);
     play.textContent = state.playing ? 'Pause' : 'Play';
     scrub.value = String(state.branch ? state.returnTo : state.t);
@@ -13068,11 +13779,24 @@ function startPlayer(root, { audio: audioSrc } = {}) {
   };
   function dispatch(action) {
     if (action === 'fullscreen') { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.(); return; }
+    // A simulation this browser cannot draw stays the film's poster: there is nothing to take control of.
+    const type = action?.type ?? action, want = live && (action?.id ?? simAt(live.sims, state.t)?.id);
+    if (type === 'take' && !state.hands && !(want && live.can(want))) return;
+    const had = state.hands;
     state = reduce(state, action, ctx);
+    if (live && had !== state.hands) { if (had) live.release(); if (state.hands && !live.take(state.hands)) state = { ...state, hands: null }; if (!state.hands) { shown = null; take.focus({ preventScroll: true }); } }
     syncAudio(); draw();
   }
 
   root.addEventListener('keydown', (e) => {
+    if (state.hands) {
+      const a = handsKeyAction(e), tag = e.target?.tagName;
+      // A slider or a list keeps Space and the arrows, a button keeps Space.
+      if (!a || (e.key === ' ' && /^(INPUT|SELECT|BUTTON)$/.test(tag)) || (/^Arrow/.test(e.key) && /^(INPUT|SELECT)$/.test(tag))) return;
+      e.preventDefault();
+      if (a.startsWith('sim:')) live.key(a); else dispatch(a);
+      return;
+    }
     const action = keyAction(e);
     if (!action || e.target?.tagName === 'INPUT' && action !== 'play' && !/^chapter:/.test(action)) return;
     e.preventDefault();
@@ -13098,6 +13822,7 @@ function startPlayer(root, { audio: audioSrc } = {}) {
   if (start?.t !== undefined) state = reduce(state, { type: 'seek', t: start.t }, ctx);
   if (start?.branch) state = { ...reduce(state, { type: 'detail', id: start.branch }, ctx), playing: false };
   draw();
+  if (live) simsReady(root).then((bad) => { for (const b of bad) console.warn(`[sim] ${b.id}: ${b.why}; its pictures are shown instead`); shown = null; draw(); });
   root.requestAnimationFrame(frame);
   return { get state() { return state; }, dispatch, chapters, branches };
 }
@@ -13106,7 +13831,7 @@ return __x;
 })();
 
 // ── index.mjs ─────────────────────────────────────────────────────────────
-__m[77] = (function () {
+__m[80] = (function () {
 'use strict';
 const __x = {};
 /**
@@ -13123,6 +13848,7 @@ const __x = {};
  *   GFX.reading.seconds(text), .report(items)           how long words must stay on screen
  *   GFX.beat.pulse(t), .level(t), .onBeat(t), .snap(t), .meter(el), .planCuts(cuts)   motion on the music (npm run beats)
  *   GFX.blocks(el, blocks, { at, stagger })             typed blocks laid out and revealed
+ *   GFX.sim(el, id, { at, until, shots, pins, hud })    a 3D simulation scene (npm run sim; references/simulation.md)
  *   GFX.cue(part, event, effect, gainDb)                a sound effect on a part's visible event
  *   GFX.nav.*, GFX.player()                             chapters, branches and the interactive player
  *   GFX.reduced                                         true when this render asked for reduced motion
@@ -13142,11 +13868,13 @@ const registry = __m[72];
 const { palette, TEST_TOKENS } = __m[73];
 const { problems } = __m[74];
 const { mountScene, mountTransition, mountChain, mountCamera, cameraMove, beatApi, mountBlocks, pageTokens, reducedMotion } = __m[75];
-const { startPlayer } = __m[76];
+const simulation = __m[76];
+const { mountSim, simsDrawn, simsReady } = __m[77];
+const { startPlayer } = __m[79];
 
 
 
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 
 /** What the catalog says about a scene or transition (no functions): { id, kind, title, summary, fit, ground, params, example, events }. */
 function info(id) {
@@ -13191,6 +13919,9 @@ function install(root) {
     physics: { ...physics },
     beat: beatApi(root),
     blocks: (el, list, opts) => mountBlocks(root, el, list, opts),
+    sim: Object.assign((el, id, opts) => mountSim(root, el, id, opts), { ...simulation }),
+    simsReady: () => simsReady(root),
+    simsDrawn: () => simsDrawn(root),
     cue: cues.cueOn,
     cueIssues: cues.cueIssues,
     nav: { ...nav },
@@ -13214,6 +13945,7 @@ __x["nav"] = nav;
 __x["blocks"] = blocks;
 __x["cues"] = cues;
 __x["registry"] = registry;
+__x["simulation"] = simulation;
 __x["palette"] = palette;
 __x["TEST_TOKENS"] = TEST_TOKENS;
 __x["problems"] = problems;
@@ -13221,5 +13953,5 @@ return __x;
 })();
 
 // Adds the motion parts to window.GFX (lib/gfx.js loads first).
-__m[77].install(typeof window !== 'undefined' ? window : globalThis);
+__m[80].install(typeof window !== 'undefined' ? window : globalThis);
 })();

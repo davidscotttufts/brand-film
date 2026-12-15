@@ -123,5 +123,9 @@ cp -R "$mo" "$tmp/motion" && rm -rf "$tmp/motion/node_modules" "$tmp/motion/out"
 check "$tmp/motion" motion 1200
 test -s "$tmp/motion/preview/motion-sheet.png" && test -s "$tmp/motion/out/motion.player/film.m4a"
 node "$root/scripts/test-player.mjs" "$tmp/motion"
+# A 3D simulation, small and short: headless Chrome draws WebGL on the processor.
+bash "$root/plugins/brand-film/skills/brand-film/scripts/scaffold.sh" "$tmp/sim" sim
+(cd "$tmp/sim" && npm install --silent)
+node "$root/scripts/test-sim.mjs" "$tmp/sim"
 # Beat analysis of a real audio file: the score fake-narration.mjs wrote.
 (cd "$tmp/voiced" && node beats.mjs && grep -q '"pauses":\[{' beats.js)

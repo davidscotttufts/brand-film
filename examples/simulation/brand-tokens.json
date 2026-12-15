@@ -1,0 +1,24 @@
+{
+  "$description": "The simulation example's design system: an invented company, so the film shows how a brand's colours and logo reach the 3D scene (racking, dock numbers, trailers, the sign on the building). Every key not written here is inherited from default-tokens.json.",
+  "brand": {
+    "name": "Example",
+    "sources": ["Invented for this example; no real company"],
+    "logo": { "onStage": "assets/logo-on-stage.svg", "onCard": "assets/logo-on-card.svg", "widthPx": 220, "rule": "An invented mark, drawn for this example." },
+    "pronunciations": []
+  },
+  "video": {
+    "color": {
+      "stage": "#0e1b17",
+      "stage-text": "#f1f5f2",
+      "stage-muted": "#a3b5ad",
+      "stage-rule": "#30443c",
+      "card": "#f3f6f3",
+      "card-text": "#14201c",
+      "card-muted": "#46564f",
+      "card-faint": "#586860",
+      "accent": "#0f7a5a",
+      "accent-on-stage": "#5fd3a8",
+      "accent-on-card": "#0b6b50"
+    }
+  }
+}

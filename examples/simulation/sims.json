@@ -1,0 +1,9 @@
+{
+  "$comment": "The film's 3D simulations (npm run sim; references/simulation.md). Each is a starter with a few plain settings. Every figure is invented.",
+  "sims": {
+    "arrival": { "starter": "truck-dock", "params": { "docking": 62 } },
+    "centre": { "starter": "distribution-centre" },
+    "picking": { "starter": "picking-station" },
+    "pallets": { "starter": "pallet-flow" }
+  }
+}
