@@ -1,6 +1,6 @@
 ---
 name: brand-film
-description: Make a narrated, on-brand explainer or journey FILM (MP4 + poster + captions) from a deck, a document or a story, and build the brand's film design system first. Researches the brand's real sources (brand-standards PDF, official logo package, the decks themselves), extracts colours, type, logos and a pronunciation lexicon into one brand-tokens.json (a neutral default identity fills anything a brand doesn't define), writes a word-timed voice-over, builds an HTML scene whose every frame is a pure function of time, voices it with ElevenLabs and LISTENS to every take with speech-to-text (re-voicing a take that mispronounces a brand term), adds ffmpeg-synthesized sound effects and an optional ElevenLabs score ducked under the narrator, renders frame by frame in headless Chrome + ffmpeg, verifies the file, and delivers it into a deck's speaker notes, Google Slides or a web page. Also renders the same film as a 9:16 short or 1:1 post with captions burned in, cut-downs, a publish record (titles, chapters, credits), a web page as the source, footage with a recorded licence (clips, shot lists, Blender 3D), a voice-over a person recorded (retakes and pauses cut on the waveform), and a per-brand house style that carries review notes into the next film. Use when asked to make a film, video, short, reel, motion piece, animated explainer, narrated story, "movie about our journey", or video for a presentation or social, in a company's brand or a neutral one. Not a general editor for camera footage: footage goes in as licensed clips inside a designed scene.
+description: Make a narrated, on-brand explainer or journey FILM (MP4 + poster + captions) from a deck, a document or a story, and build the brand's film design system first. Researches the brand's real sources (brand-standards PDF, official logo package, the decks themselves), extracts colours, type, logos and a pronunciation lexicon into one brand-tokens.json (a neutral default identity fills anything a brand doesn't define), writes a word-timed voice-over, builds an HTML scene whose every frame is a pure function of time, voices it with ElevenLabs and LISTENS to every take with speech-to-text (re-voicing a take that mispronounces a brand term), adds ffmpeg-synthesized sound effects and an optional ElevenLabs score ducked under the narrator, renders frame by frame in headless Chrome + ffmpeg, verifies the file, and delivers it into a deck's speaker notes, Google Slides or a web page. Also renders the same film as a 9:16 short or 1:1 post with captions burned in, cut-downs, a publish record (titles, chapters, credits), a web page as the source, footage with a recorded licence (clips, shot lists, Blender 3D), live 3D simulations of a truck dock, a distribution centre, a picking station or a pallet line that viewers can take control of, a voice-over a person recorded (retakes and pauses cut on the waveform), and a per-brand house style that carries review notes into the next film. Use when asked to make a film, video, short, reel, motion piece, animated explainer, narrated story, "movie about our journey", or video for a presentation or social, in a company's brand or a neutral one. Not a general editor for camera footage: footage goes in as licensed clips inside a designed scene.
 argument-hint: "<what the film is about> [source deck/doc] [brand name] [target length]"
 ---
 
@@ -46,6 +46,7 @@ Everything is in this skill folder:
 | `template/lib/gfx.js` | the graphics kit: counters, charts, title cards, lower thirds, typing, clips |
 | `template/lib/motion.js` | the motion library: canvas scenes, transitions, camera moves, beat sync, typed blocks |
 | `references/motion.md` | choosing and using motion, `npm run motion`, `beats` and `player` |
+| `references/simulation.md` | 3D simulation scenes (`GFX.sim`, `npm run sim`), and a client's private models |
 
 Read each reference when you reach its step.
 
@@ -84,6 +85,9 @@ answer; one short question round at most):
 - **Footage.** Any the brand owns or may use (its own recordings, a press kit,
   its existing videos to match), and its licence. None is fine: most films
   are drawn.
+- **A place where things move.** A yard, a warehouse, a picking or pallet line:
+  offer a 3D simulation (`references/simulation.md`). Ask whether the client has
+  models or layouts to use, and whether the film may be public.
 - **The house style.** If the brand has made films with this skill before,
   read its `house-style.md` (`npm run lesson` prints it) and follow it.
 - **Where the film folder lives.** Beside the sources by default (`<project>/film/`).
@@ -157,7 +161,9 @@ from frame 0, SFX cued on visible changes. Use the graphics kit
 thirds, typing) and the motion library (`lib/motion.js`, `references/motion.md`:
 `npm run motion -- sheet` shows every scene and transition in this brand)
 before drawing a part from scratch. `npm run motion -- reading` must pass: no
-text leaves before it can be read. Footage: add it to
+text leaves before it can be read. A 3D simulation: `npm run sim -- starters`,
+then `new`, and `GFX.sim` in the scene (`references/simulation.md`); add `--gpu`
+to sheet, preview, render and player. Footage: add it to
 `clips.json` with its licence, `npm run clips`, and show it with `GFX.clip`
 (`references/footage.md`). No footage of the thing? `npm run find -- "<what the shot shows>"`
 searches Wikimedia Commons and Openverse (Creative Commons) and, with a key,
@@ -193,7 +199,8 @@ narration in the deck's speaker notes as `FILM NARRATION (m:ss):`; Google Slides
 insertion steps; or the `<video>` + captions markup for a page; or, for a
 channel, the files and text in `out/<basename>.publish.json` (titles,
 description with chapters and footage credits). To present it live, or let
-people explore it: `npm run player` (chapters, optional details, offline). Write the film
+people explore it: `npm run player` (chapters, optional details, simulations to
+take control of, offline). Write the film
 folder's README (the template's `README.md` is the start). Commit the sources,
 the lock files (`takes.lock.json`, `music.lock.json`) and the final audio
 (`narration/` and `music/`): ElevenLabs takes no seed, so a re-voice is a
@@ -254,6 +261,12 @@ session where this film stands.
   user's yes. A stock picture with a recognisable person or someone else's
   logo needs the user's yes too. Never take a
   creator's video from YouTube or social media for B-roll.
+- **A client's assets stay private.** Their models and layouts live in
+  `assets/private/` with a manifest, only in a film marked
+  `"visibility": "private"`. Never commit them, never publish a player that holds
+  them, and never mark such a film public without the client's yes.
+- **A simulation is an illustration.** A starter isn't the client's site, and its
+  figures aren't the client's results: label them, and say when it isn't real time.
 - **The voice is the person's or the narrator's, untouched.** A recorded
   voice is cut, not re-performed: never regenerate a person's words with a
   cloned voice unless they asked for exactly that.

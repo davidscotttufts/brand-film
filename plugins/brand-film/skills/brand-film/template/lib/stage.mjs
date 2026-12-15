@@ -7,6 +7,7 @@
 // reads ?aspect=9x16 to set its own stage size and layout; the renderer
 // refuses an aspect the scene does not list rather than squashing it.
 import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 
 export const ASPECTS = {
   '16:9': { width: 1920, height: 1080 },
@@ -35,20 +36,42 @@ export const chromePath = ({ env = process.env, platform = process.platform, exi
   env.CHROME_PATH || (CHROME_CANDIDATES[platform] ?? []).find((p) => exists(p));
 
 /**
+ * Chrome's flags for drawing a film's 3D simulations (none for a film without
+ * them). Headless Chrome draws WebGL on the processor unless it is told to use
+ * the graphics card: the same picture, many times slower. --gpu asks for the card.
+ */
+export function webglArgs({ sims = false, gpu = process.argv.includes('--gpu'), platform = process.platform } = {}) {
+  if (!sims) return [];
+  if (!gpu) return ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+  return ['--enable-gpu', '--ignore-gpu-blocklist', ...(platform === 'darwin' ? ['--use-angle=metal'] : [])];
+}
+
+/**
  * Open the scene. Returns { browser, page, aspect, shot(t, opts) }.
  *   scene: absolute path to scene.html; aspect: '16:9' …; lang: a language code or null
  */
 export async function openStage({ chromium, scene, aspect = '16:9', lang = null, browser = null }) {
   const { pathToFileURL } = await import('node:url');
   const a = aspectOf(aspect);
-  const b = browser ?? await chromium.launch({ executablePath: chromePath() });
+  const sims = existsSync(join(dirname(scene), 'sims.json'));
+  const b = browser ?? await chromium.launch({ executablePath: chromePath(), args: webglArgs({ sims }) });
   const page = await b.newPage({ viewport: { width: a.width, height: a.height }, deviceScaleFactor: 1 });
   const q = new URLSearchParams({ t: '0' });
   if (a.name !== '16:9') q.set('aspect', a.tag);
   if (lang) q.set('lang', lang);
   if (process.argv.includes('--reduced')) q.set('reduced', '1'); // GFX.reduced: scenes appear complete, cameras hold, cuts crossfade
+  const qualityAt = process.argv.indexOf('--quality');
+  if (sims && qualityAt > -1) q.set('quality', process.argv[qualityAt + 1]);
+  const pageErrors = [];
+  page.on('pageerror', (e) => pageErrors.push(e.message));
   await page.goto(`${pathToFileURL(scene).href}?${q}`);
   await page.evaluate(() => document.fonts.ready);
+  // 3D simulations load their models first; one that cannot be drawn fails here, not as an empty picture.
+  if (sims) {
+    const bad = await page.evaluate(() => window.GFX?.simsReady?.() ?? []);
+    const why = [...bad.map((x) => `simulation "${x.id}": ${x.why}`), ...pageErrors];
+    if (why.length) { if (!browser) await b.close(); throw new Error(`the film's simulations did not load: ${why.join('; ')}`); }
+  }
   if (a.name !== '16:9') {
     const supported = await page.evaluate(() => window.ASPECTS ?? ['16:9']);
     if (!supported.includes(a.name)) {
@@ -64,6 +87,7 @@ export async function openStage({ chromium, scene, aspect = '16:9', lang = null,
       window.__bfOverlay?.(t);
       const pending = [...document.images].filter((i) => i.src && !i.complete);
       if (pending.length) await Promise.all(pending.map((i) => i.decode().catch(() => {})));
+      window.GFX?.simsDrawn?.(); // the 3D frame is on its canvas before the picture is taken
     }, t);
     return stage.screenshot(opts);
   };

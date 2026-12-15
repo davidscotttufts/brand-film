@@ -20,6 +20,11 @@ sfx/*.wav
 # media/ (the footage itself) is yours to decide: commit what you own and is
 # small; keep large or third-party files out and note where they live.
 clips/
+# The 3D engine and the models a film's simulations load, rebuilt by npm run sim from sims.json.
+sim/build/
+# A client's own models and layouts. Never committed, never in a public film
+# (references/simulation.md): keep them, and any film that shows them, private.
+assets/private/
 study/
 find/
 # Many projects ignore lib/ as build output; these are the film's sources.

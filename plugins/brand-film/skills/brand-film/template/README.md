@@ -25,6 +25,8 @@ by frame and the bundled ffmpeg encodes it. Scaffolded by the
 | `blender/turntable.py` | a 3D clip in the brand's accent (Blender) |
 | `lib/gfx.js` | the graphics kit the scene uses: counters, charts, title cards, lower thirds, typing, clips |
 | `lib/motion.js` | the motion library: canvas scenes, transitions, camera moves, beat sync, typed blocks (`npm run motion -- sheet` shows them all) |
+| `sims.json`, `sim.mjs`, `lib/sim/` | 3D simulation scenes (optional): which ones, the engine and the build into `sim/build/` (git-ignored) |
+| `assets/private/` | a client's own models and layouts, with `manifest.json`; git-ignored, and only for a film marked `"visibility": "private"` |
 | `beats.js` | the score's beats and the narrator's pauses, written by `npm run beats` (only if the scene moves on them) |
 | `render.mjs` | writes `out/<basename>.mp4`, the poster, `.en.vtt` captions and a `.report.json`, and verifies the file |
 | `preview.mjs` | single frames (`npm run preview -- 12.5 60`) or a contact sheet (`npm run sheet`) |
@@ -45,6 +47,7 @@ npm run narrate            # voices only changed takes, and listens to each
 npm run music              # only recomposes when music.json changes
 npm run sfx
 npm run beats              # only if the scene moves on the music or the voice's pauses
+npm run sim -- starters    # 3D simulations to start from; -- setup gets the engine (optional)
 npm run sheet              # review frames before the long render
 npm run motion -- reading  # is every on-screen text up long enough to read?
 npm run render             # every shape in film.json aspects, its cut-downs, out/<basename>.publish.json

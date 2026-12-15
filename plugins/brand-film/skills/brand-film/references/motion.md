@@ -111,7 +111,7 @@ Run it again when the score or a take changes.
 ## Typed blocks
 
 A supporting scene from data: up to six of `text`, `callout`, `stat`, `quote`,
-`checklist`, `chart` and `image`, laid out for the shape and revealed in turn.
+`checklist`, `chart`, `image`, `table` and `flow`, laid out for the shape and revealed in turn.
 
 ```js
 const facts = GFX.blocks($('facts'), [
@@ -119,6 +119,20 @@ const facts = GFX.blocks($('facts'), [
   { id: 'why', kind: 'checklist', items: ['One team', 'One backlog'] },
 ], { at: 14.8, stagger: 0.8 });       // or a block's own `at`, from its word
 ```
+
+```js
+{ id: 'plans', kind: 'table', columns: [{ label: 'Plan' }, { label: 'Seats', align: 'end' }], rows: [['Basic', '5'], ['Team', '25']], source: 'Price list', date: '2026-01-02' }
+{ id: 'steps', kind: 'flow', direction: 'right', steps: [{ label: 'Brief' }, { label: 'Draft', note: 'In a day' }, { label: 'Film' }] }
+```
+
+Rows and steps appear in turn (`each` seconds apart) and have their own events
+for `GFX.cue`. An empty cell needs `allowBlank`; a table or flow too small to read
+in its box is refused, with what to change (`direction: 'down'` on a tall stage).
+
+## Simulations
+
+`GFX.sim` is a 3D simulation as a part: a truck docking, a distribution centre,
+a pick station. See `simulation.md`.
 
 ## Sound on what moves
 

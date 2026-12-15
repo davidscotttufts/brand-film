@@ -38,6 +38,34 @@ librosa: Copyright (c) 2013–2026, librosa development team.
 | [`ffmpeg-static`](https://github.com/eugeneware/ffmpeg-static) | GPL-3.0-or-later (the ffmpeg binary it downloads is GPL, with libx264) | Run as a separate program to encode the film. It is not linked into or distributed with brand-film. Films you encode are your own work and are not covered by the GPL. |
 | [`playwright-core`](https://github.com/microsoft/playwright) | Apache-2.0 | Drives headless Chrome to draw each frame. |
 
+## Fetched for 3D simulations (`npm run sim -- setup`)
+
+Only for a film with simulation scenes. Nothing here is in this repository; a
+film's `sim/build/` and its player folder contain it, with the notices in
+`sim/build/NOTICE.txt` and at the end of `sim/build/sim.js`.
+
+| Project | Licence | What is used |
+|---|---|---|
+| [openflow3d](https://github.com/davidscotttufts/openflow3d) | Apache-2.0, Copyright 2026 David Tufts and openflow3d contributors | The simulation and its 3D drawing |
+| [three.js](https://threejs.org) | MIT, Copyright (c) 2010-2026 three.js authors | WebGL drawing and the finishing passes |
+| [esbuild](https://esbuild.github.io) | MIT | Bundles the two into one script |
+
+Sample models, from openflow3d's `examples/assets`. `npm run sim` prints the ones
+a film uses, and render writes their credits into `out/<basename>.publish.json`:
+**a published film must carry the CC BY credits** (in its description or on the
+end card).
+
+| Model | Author | Licence |
+|---|---|---|
+| Truck tractor, ["Semi Truck Baked"](https://sketchfab.com/3d-models/semi-truck-baked-3e8c5275aeab487fa37d227ce0bd1a9a), with ["Truck Trailer"](https://sketchfab.com/3d-models/truck-trailer-cd9a5677626f4b648a4a3b1e0d9ca5b9) | 3DE_Study; cmitche1 | CC BY 4.0, combined, rescaled and compressed; a film recentres it and gives its wheels an axle |
+| ["Forklift"](https://sketchfab.com/3d-models/forklift-d40cae50e04145dd997cdca415cd72ad) | Ethian74 | CC BY 4.0, scaled, simplified and compressed |
+| ["Euro stacking container"](https://sketchfab.com/3d-models/55b7019a626041e58a7c4128b589004e) | Daniel Rosehill | CC BY 4.0, recoloured and compressed |
+| Pallet, ["Pallet_Standard"](https://fuel.gazebosim.org/1.0/OpenRobotics/models/Pallet_Standard) | Open Robotics (Cole Biesemeyer) | CC BY 4.0, turned and resized |
+| Cartons and stretch wrap | openflow3d; cardboard texture from [ambientCG](https://ambientcg.com) | CC0 1.0 |
+| People | [MakeHuman](https://makehumancommunity.org) / MPFB; motions by openflow3d | CC0 1.0 |
+
+`examples/simulation` is drawn with all of them. Its brand, "Example", and its
+mark are invented for it.
 ## Used through their own sign-in
 
 | Service | Terms |

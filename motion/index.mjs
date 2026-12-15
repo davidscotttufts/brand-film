@@ -12,6 +12,7 @@
  *   GFX.reading.seconds(text), .report(items)           how long words must stay on screen
  *   GFX.beat.pulse(t), .level(t), .onBeat(t), .snap(t), .meter(el), .planCuts(cuts)   motion on the music (npm run beats)
  *   GFX.blocks(el, blocks, { at, stagger })             typed blocks laid out and revealed
+ *   GFX.sim(el, id, { at, until, shots, pins, hud })    a 3D simulation scene (npm run sim; references/simulation.md)
  *   GFX.cue(part, event, effect, gainDb)                a sound effect on a part's visible event
  *   GFX.nav.*, GFX.player()                             chapters, branches and the interactive player
  *   GFX.reduced                                         true when this render asked for reduced motion
@@ -31,11 +32,13 @@ import * as registry from './registry.mjs';
 import { palette, TEST_TOKENS } from './tokens.mjs';
 import { problems } from './schema.mjs';
 import { mountScene, mountTransition, mountChain, mountCamera, cameraMove, beatApi, mountBlocks, pageTokens, reducedMotion } from './dom.mjs';
+import * as simulation from './sim.mjs';
+import { mountSim, simsDrawn, simsReady } from './sim-mount.mjs';
 import { startPlayer } from './player.mjs';
 
-export { easing, counter, readability, camera, physics, beat, nav, blocks, cues, registry, palette, TEST_TOKENS, problems };
+export { easing, counter, readability, camera, physics, beat, nav, blocks, cues, registry, simulation, palette, TEST_TOKENS, problems };
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.6.0';
 
 /** What the catalog says about a scene or transition (no functions): { id, kind, title, summary, fit, ground, params, example, events }. */
 export function info(id) {
@@ -80,6 +83,9 @@ export function install(root) {
     physics: { ...physics },
     beat: beatApi(root),
     blocks: (el, list, opts) => mountBlocks(root, el, list, opts),
+    sim: Object.assign((el, id, opts) => mountSim(root, el, id, opts), { ...simulation }),
+    simsReady: () => simsReady(root),
+    simsDrawn: () => simsDrawn(root),
     cue: cues.cueOn,
     cueIssues: cues.cueIssues,
     nav: { ...nav },

@@ -20,7 +20,7 @@ import { CAMERA, CAMERA_MOVES, toCanvasMatrix } from './core/camera.mjs';
 import { counterText, checkedCounter } from './core/counter.mjs';
 import { ease } from './core/easing.mjs';
 import * as beat from './beat.mjs';
-import { layoutBlocks, blockCues, checkedBlocks } from './blocks.mjs';
+import { layoutBlocks, blockCues, checkedBlocks, partCues, structureFit } from './blocks.mjs';
 
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const css = (el, style) => { Object.assign(el.style, style); return el; };
@@ -281,13 +281,55 @@ const BLOCK_STYLE = {
   text: { title: 'var(--video-size-scene-title)', body: 'var(--video-size-body-max)', caption: 'var(--video-size-mono-label-max)' },
 };
 
+/** A table: the header and rule first, then row by row. Returns draw(k), where k(t0) is how far in something due at t0 is. */
+function tableBlock(box, b, due, { font, muted, accent, ground }) {
+  css(box, { justifyContent: 'flex-start' });
+  if (b.title) box.appendChild(make('div', { font: `600 ${Math.round(font * 1.25)}px/1.3 var(--video-font-headline)`, marginBottom: `${Math.round(font * 0.3)}px` }, b.title));
+  const row = (cells, style) => {
+    const el = box.appendChild(make('div', { display: 'grid', gridTemplateColumns: `repeat(${b.columns.length}, 1fr)`, padding: `${Math.round(font * 0.22)}px 0`, ...style }));
+    cells.forEach((x, j) => el.appendChild(make('span', { padding: '0 16px', whiteSpace: 'nowrap', textAlign: b.columns[j].align === 'end' ? 'right' : 'left', fontVariantNumeric: 'tabular-nums', fontWeight: j === 0 ? '600' : 'inherit' }, x)));
+    return el;
+  };
+  row(b.columns.map((c) => c.label), { font: `500 ${font}px/1.3 var(--video-font-label)`, color: muted, borderBottom: `3px solid ${accent}` });
+  const rows = b.rows.map((cells) => row(cells, { font: `400 ${font}px/1.3 var(--video-font-body)`, borderBottom: `1px solid var(--video-${ground}-rule, ${muted})` }));
+  if (b.source) box.appendChild(make('div', { font: `400 ${Math.max(20, Math.round(font * 0.8))}px/1.3 var(--video-font-label)`, color: muted, marginTop: `${Math.round(font * 0.4)}px`, padding: '0 16px' }, `Source: ${b.source}${b.date ? ` · ${b.date}` : ''}`));
+  return (k) => rows.forEach((el, i) => { const v = k(due[i].t); css(el, { opacity: v.toFixed(3), transform: v < 1 ? `translateX(${((v - 1) * 18).toFixed(1)}px)` : '' }); });
+}
+
+/** A process: boxes joined by arrows, each arrow drawn just before the box it leads to. */
+function flowBlock(box, b, due, { font, muted, accent, ground }) {
+  const right = b.direction === 'right', n = b.steps.length, notes = b.steps.some((s) => s.note);
+  if (b.title) box.appendChild(make('div', { font: `600 ${Math.round(font * 1.25)}px/1.3 var(--video-font-headline)`, marginBottom: `${Math.round(font * 0.5)}px` }, b.title));
+  const line = box.appendChild(make('div', { display: 'flex', flexDirection: right ? 'row' : 'column', alignItems: right ? 'flex-start' : 'stretch' }));
+  const card = (s) => make('div', { display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', minHeight: right ? `${Math.round(font * 2.6 + 36)}px` : `${Math.round(font * 1.5 + 24)}px`, boxSizing: 'border-box', padding: '8px 18px', border: `2px solid ${accent}`, borderRadius: '10px', background: `var(--video-${ground})`, font: `600 ${font}px/1.3 var(--video-font-body)` }, s.label);
+  const note = (s, style) => make('div', { font: `400 ${Math.max(20, Math.round(font * 0.88))}px/1.3 var(--video-font-body)`, color: muted, ...style }, s.note ?? '');
+  const steps = b.steps.map((s, i) => {
+    let arrow = null, stroke = null;
+    if (i) {
+      arrow = line.appendChild(make('div', right ? { width: '64px', flex: 'none', height: `${Math.round(font * 2.6 + 36)}px`, display: 'flex', alignItems: 'center' } : { height: '26px', width: notes ? '48%' : '100%' }));
+      arrow.innerHTML = right ? '<svg width="64" height="24" viewBox="0 0 64 24" fill="none"><path d="M6 12H56M46 4l10 8-10 8" pathLength="1"/></svg>' : '<svg width="100%" height="26" viewBox="0 0 24 26" fill="none"><path d="M12 1V23M5 15l7 8 7-8" pathLength="1"/></svg>';
+      stroke = css(arrow.querySelector('path'), { stroke: accent, strokeWidth: '3', strokeDasharray: '1', strokeLinecap: 'round', strokeLinejoin: 'round' });
+    }
+    const part = line.appendChild(make('div', right ? { flex: '1 1 0', minWidth: '0' } : { display: 'grid', gridTemplateColumns: notes ? '48% 48%' : '1fr', gap: '4%', alignItems: 'center' }));
+    part.appendChild(card(s));
+    if (notes) part.appendChild(note(s, right ? { marginTop: '16px', textAlign: 'center' } : {}));
+    return { part, stroke, arrow };
+  });
+  return (k) => steps.forEach(({ part, stroke, arrow }, i) => {
+    const v = k(due[i].t);
+    css(part, { opacity: v.toFixed(3), transform: v < 1 ? (right ? `translateX(${((v - 1) * 20).toFixed(1)}px)` : `translateY(${((v - 1) * 12).toFixed(1)}px)`) : '' });
+    if (stroke) { const a = k(due[i].t - 0.25); stroke.style.strokeDashoffset = (1 - a).toFixed(3); arrow.style.opacity = a > 0.001 ? '1' : '0'; }
+  });
+}
+
 /**
  * Typed blocks laid out for the stage and revealed in turn (motion/blocks.mjs):
  *   const blocks = GFX.blocks($('facts'), [{ id: 'k', kind: 'stat', value: 17, suffix: ' weeks', label: 'to the first release' }, …], { at: 14.8 });
  * `el` is the area under the scene's heading. Returns render(t), with
- * render.events: one per block ({ name: id, t }), for GFX.cue.
+ * render.events: one per block ({ name: id, t }), and one per table row and flow
+ * step ('<id>:row-2', '<id>:step-2'), for GFX.cue. `each` is the time between them.
  */
-export function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 0.5, gap = 28, ground = 'stage' } = {}) {
+export function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 0.5, gap = 28, ground = 'stage', each = 0.45 } = {}) {
   checkedBlocks(blocks);
   const width = el.clientWidth || 1600, height = el.clientHeight || 600;
   const boxes = layoutBlocks(blocks, { width, height, margin: 0, top: 0, bottom: 0, gap });
@@ -297,7 +339,7 @@ export function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 
   const parts = blocks.map((b, i) => {
     const r = boxes[i], box = el.appendChild(make('div', { position: 'absolute', left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px`, color: ink, overflow: 'hidden', display: 'flex', flexDirection: 'column', justifyContent: 'center' }));
     box.dataset.block = b.id;
-    const step = [];
+    const step = [], timed = [];
     if (b.kind === 'text') {
       const p = box.appendChild(make('div', { font: `${b.size === 'title' ? 600 : 400} ${BLOCK_STYLE.text[b.size ?? 'body']}/1.2 var(--video-font-${b.size === 'title' ? 'headline' : b.size === 'caption' ? 'label' : 'body'})` }));
       if (b.accent) { const [x, y] = b.text.split(b.accent); p.append(x, make('em', { color: accent, fontStyle: 'normal' }, b.accent), y); } else p.textContent = b.text;
@@ -332,23 +374,31 @@ export function mountBlocks(root, el, blocks, { at = 0, stagger = 0.6, reveal = 
         return { bar, val, v: x.value / max, x };
       });
       step.push((k) => rows.forEach(({ bar, val, v, x }) => { bar.style.transform = `scaleX(${(v * k).toFixed(4)})`; val.textContent = `${(x.value * k).toFixed(Number.isInteger(x.value) ? 0 : 1)}${b.unit ?? ''}`; }));
+    } else if (b.kind === 'table' || b.kind === 'flow') {
+      const px = (name, d) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || d, least = px('--video-size-mono-label-max', 26), most = px('--video-size-body-max', 36);
+      // As large as the box allows, between the label size and the body size.
+      let font = Math.max(least, most); while (font > least && structureFit(b, { w: r.w, h: r.h, font }).length) font = Math.max(least, font - 1);
+      const bad = structureFit(b, { w: r.w, h: r.h, font });
+      if (bad.length) throw new Error(`blocks: ${bad.join('; ')}`);
+      timed.push((b.kind === 'table' ? tableBlock : flowBlock)(box, b, partCues(b, cues[i].t, each), { font, ink, muted, accent, ground }));
     } else if (b.kind === 'image') {
       const img = box.appendChild(make('img', { width: '100%', height: '100%', objectFit: 'contain' }));
       img.src = b.src; img.alt = b.alt;
     }
-    return { box, step, cue: cues[i] };
+    return { box, step, timed, cue: cues[i] };
   });
   const render = (t) => {
-    for (const { box, step, cue } of parts) {
+    for (const { box, step, timed, cue } of parts) {
       const k = reducedMotion(root) ? (t >= cue.t ? 1 : 0) : clamp01((t - cue.t) / reveal), e = ease('ease-out', k);
       box.style.opacity = e.toFixed(3);
       box.style.transform = e < 1 ? `translateY(${((1 - e) * 24).toFixed(1)}px)` : '';
       box.style.visibility = e > 0.001 ? 'visible' : 'hidden';
       const grow = reducedMotion(root) ? (t >= cue.t ? 1 : 0) : ease('ease-out', clamp01((t - cue.t - reveal * 0.4) / 1.2));
       for (const s of step) s(grow);
+      for (const s of timed) s((t0) => (reducedMotion(root) ? (t >= cue.t ? 1 : 0) : ease('ease-out', clamp01((t - t0) / reveal))));
     }
   };
-  render.events = cues.map((c) => ({ name: c.id, t: c.t }));
+  render.events = cues.flatMap((c, i) => [{ name: c.id, t: c.t }, ...partCues(blocks[i], c.t, each).map((p) => ({ name: p.id, t: p.t }))]);
   render(at);
   return render;
 }

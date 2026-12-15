@@ -14,8 +14,9 @@ poster and captions.
 ▶ **[Watch the example](https://davidscotttufts.github.io/brand-film/)**: 48
 seconds, made with brand-film, explaining brand-film. Its sources are in
 [`examples/how-it-works`](examples/how-it-works); a 30-second vertical short
-with burned-in captions is in [`examples/short`](examples/short), and a motion
-sampler in three shapes in [`examples/motion`](examples/motion).
+with burned-in captions is in [`examples/short`](examples/short), a motion
+sampler in three shapes in [`examples/motion`](examples/motion), and a simulated
+distribution centre in [`examples/simulation`](examples/simulation).
 
 ## Why another video skill
 
@@ -100,7 +101,7 @@ each frame is a pure function of time, so it renders the same twice.
   push-in to an orbit.
 - **On the beat.** `npm run beats` finds the score's beats and the narrator's
   pauses, locally; cuts and accents move onto them where the voice leaves room.
-- **Scenes from data.** Typed blocks (stat, quote, checklist, chart, …) lay
+- **Scenes from data.** Typed blocks (stat, quote, checklist, chart, table, flow, …) lay
   themselves out for 16:9, 9:16 and 1:1.
 - **Checked.** `npm run motion -- reading` fails on text that leaves before it
   can be read; `cues` on sounds that pile up; `perf` on a scene too slow to play live.
@@ -114,6 +115,29 @@ npm run player              # present it, by chapter
 ```
 
 See [`references/motion.md`](plugins/brand-film/skills/brand-film/references/motion.md).
+
+## 3D simulations
+
+A truck backing onto its door, a warehouse with the roof off, people picking,
+pallets going into a trailer: simulated, in the brand's colours with its logo on
+the building, and drawn by the film's own page.
+
+- **Ask in plain words.** Four starters (truck and dock, distribution centre,
+  picking station, pallet flow), each with a few settings.
+- **Directed.** Camera shots start on narrated words; simulated time speeds up,
+  slows or stops; callouts stay on their object; figures come from the simulation.
+- **Exact in the MP4, live in the player.** A viewer can take control, change the
+  settings, click a machine, and return to the same frame.
+- **A client's own models stay private.** They live in a git-ignored folder with a
+  manifest, and a film that isn't marked private can't use them.
+
+```bash
+npm run sim -- setup                       # the 3D engine, openflow3d, once
+npm run sim -- new truck-dock --id yard    # add one, and print its scene code
+npm run render -- --gpu
+```
+
+See [`references/simulation.md`](plugins/brand-film/skills/brand-film/references/simulation.md).
 
 ## Other languages
 
@@ -223,6 +247,7 @@ commercially; the free plan has no commercial licence and requires attribution.
 | A take keeps failing the listening check | read the printed transcript; add or fix a lexicon rule, or rephrase. Don't raise `maxWer` to get past it |
 | `OVERRUN` | tighten the line or widen the scene's window |
 | `fonts not loaded` | offline, or a licensed face with no file: add it to `brand.fontFiles` |
+| `openflow3d is not here` or a 3D scene is slow to render | `npm run sim -- setup`; add `--gpu` |
 | Frame count mismatch | Chrome was interrupted (sleep, memory); re-run `npm run render` |
 | Chrome not found | set `CHROME_PATH`, or `npx playwright install chromium` |
 
@@ -259,6 +284,7 @@ Films made with brand-film, or the pipeline it grew out of:
 | `examples/how-it-works/` | the example film's sources |
 | `examples/short/` | a 9:16 short's sources: burned-in captions, a web page as the source |
 | `examples/motion/` | the motion sampler's sources: scenes, transitions, beat sync, chapters |
+| `examples/simulation/` | the 3D simulation film's sources |
 | `motion/` | the motion library's modules; `npm run build:motion` writes the template's `lib/motion.js` |
 | `tests/` | `npm test`: lexicon, listening check, lint, tokens, motion, repository integrity |
 | `scripts/test-render.sh` | `npm run test:render`: a full silent render of the template and the examples |

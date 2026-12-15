@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.6.0
+
+3D simulation scenes, drawn by the film's own page with
+[openflow3d](https://github.com/davidscotttufts/openflow3d).
+
+- **`GFX.sim`**: a simulation as a part of a scene. Shots start at a time or on a
+  narrated word; each maps film seconds to simulation seconds (faster, slower or
+  held); titles, callouts pinned to objects and the simulation's own figures sit
+  on top, in 16:9, 9:16 and 1:1. The same second gives the same picture from
+  either direction.
+- **`npm run sim`**: `setup` gets the engine, `starters` lists four simulations to
+  ask for in plain words (truck and dock, distribution centre, picking station,
+  pallet flow), `new` adds one, `show` says what it offers. Or bring a scenario.
+- **Take control** in the player (T): run the simulation, change its settings,
+  turn the camera, click a machine, and return to the same frame. A picture
+  stands in where WebGL is missing; light drawing for phones; reduced motion.
+- **Private assets**: a client's models and layouts in a git-ignored
+  `assets/private/` with a manifest. Lint, render and player refuse them in a film
+  that doesn't say `"visibility": "private"`; their credits go into `publish.json`.
+- **`table` and `flow` blocks** in `GFX.blocks`, refused when too small to read.
+- `--gpu` and `--quality` on render, preview, sheet and player.
+- A fourth example, `examples/simulation`, and `references/simulation.md`.
+
+The engine is optional and is not in `package.json`: films without a simulation
+need nothing new. Until a release on npm has its cinema module, `setup` builds it
+from a pinned public commit, once per machine.
+
 ## 1.5.0
 
 A motion library, beat sync and an interactive player, in the brand's tokens.

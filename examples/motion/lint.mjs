@@ -10,6 +10,8 @@
 // shot); a take that uses a phrase from the house style's "Never say"
 // (house-style.md, lib/housestyle.mjs); a take naming a clip that clips.json
 // does not define.
+// Fails too on a client's private asset in a film that is not marked private,
+// and on a sims.json that cannot be read (references/simulation.md).
 // Warns on: numbers written as digits that the lexicon does not cover (a voice
 // may read "2025" as "two zero two five"); a gap under 0.4 s between takes;
 // and the script rules in lib/script.mjs: a late or long hook, machine-written
@@ -26,6 +28,8 @@ import { compileLexicon } from './lib/lexicon.mjs';
 import { filmLanguages, rulesFor, translatedTakes } from './lib/lang.mjs';
 import { neverSaid, parseHouseStyle } from './lib/housestyle.mjs';
 import { scriptWarnings } from './lib/script.mjs';
+import { privateUse } from './lib/sim/private.mjs';
+import { hasSims, readSims } from './lib/sim/build.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(readFileSync(join(here, 'narration.json'), 'utf8'));
@@ -77,6 +81,10 @@ cfg.takes.forEach((take, i) => {
   }
 });
 for (const w of scriptWarnings(cfg.takes)) warn(`${w.id}: ${w.message}`);
+// A client's own assets (references/simulation.md): only in a film marked private, and only through the manifest.
+const filmJson = existsSync(join(here, 'film.json')) ? JSON.parse(readFileSync(join(here, 'film.json'), 'utf8')) : {};
+for (const p of privateUse(here, filmJson).problems) err(p);
+if (hasSims(here)) try { readSims(here); } catch (e) { err(e.message); }
 // Translations.
 const spokenRules = (lexicon, id, text) => {
   const spoken = lexicon.toSpoken(text);

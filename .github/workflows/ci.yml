@@ -40,5 +40,10 @@ jobs:
         run: |
           echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
           google-chrome --version
+      # The 3D engine, built once per pinned commit (template/lib/sim/engine.mjs).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/brand-film
+          key: sim-engine-${{ hashFiles('plugins/brand-film/skills/brand-film/template/lib/sim/engine.mjs') }}
       - name: Render the template and the example, silent, and check the reports
         run: npm run test:render
