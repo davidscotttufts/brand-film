@@ -180,7 +180,7 @@ export function mountChain(root, layers, steps) {
     }
     return { tr, params: full, at: s.at, d, overlay, index: i };
   });
-  for (const el of layers) css(el, { willChange: 'opacity, transform' });
+  // No will-change here: it lets Chrome keep a layer drawn at an earlier scale, and the text then settles soft.
   const size = () => [layers[0].clientWidth || 1920, layers[0].clientHeight || 1080];
   const render = (t) => {
     const reduced = reducedMotion(root), [w, h] = size();
@@ -226,7 +226,7 @@ export function mountCamera(root, target, name, { at = 0, until, ...opts } = {})
   if (!(until > at)) throw new Error(`camera "${name}": until must be after at`);
   cameraMove(name, 0, opts);
   const els = Array.isArray(target) ? target : [target];
-  for (const el of els) css(el, { transformOrigin: '0 0', willChange: 'transform' });
+  for (const el of els) css(el, { transformOrigin: '0 0' }); // and no will-change, so a zoom stays sharp
   let last = null;
   const render = (t) => {
     const p = reducedMotion(root) ? 1 : clamp01((t - at) / (until - at));
