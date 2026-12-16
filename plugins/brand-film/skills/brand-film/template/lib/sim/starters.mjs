@@ -1,36 +1,55 @@
 // Starter simulations: each is a function from a few plain settings to a
 // complete scene: the layout (an openflow3d scenario), its building, yard and
-// sky (an openflow3d cinema script), the dressing around it (racking, people,
-// the brand's sign; runtime/dress.js), the what-if controls the live player
-// offers, and a camera tour that plays if a film gives no shots of its own.
+// light (an openflow3d cinema script: the furnished site, its racking, people,
+// forklifts and models), the what-if controls the live player offers, and a
+// camera tour that plays if a film gives no shots of its own.
 //
 //   npm run sim -- starters                     what there is, in words
 //   npm run sim -- new truck-dock --id arrival  adds one to sims.json
 //
 // Every distance, speed and time here is generic: none is measured from a real
 // site. Metres and seconds; +X along the dock wall, +Z out to the yard, +Y up.
+import { SAMPLES } from './samples.mjs';
+
 const P = (x, y, z) => [x, y, z];
 const track = (id, from, to, exits, o = {}) => ({ type: 'track', id, path: { start: from, segments: to.map((p) => ({ to: p })) }, speed: 0.8, style: 'belt', exits, ...o });
 const DT = 1 / 60; // two steps a film frame at real time, so slow shots move evenly
 
-/** The common hall: a dock wall at z = 22, the floor behind it, racking at the back. */
+/** The common hall: a dock wall at z = 22 with the yard beyond it, the floor behind, racking at the back. */
 const HALL = { x0: -38, x1: 18, z0: -22, z1: 22, height: 11.5 };
-const doorsOn = (xs) => xs.map((x) => ({ wall: 'z1', at: x, width: 3.2, height: 4.2 }));
-const morning = (from = 8.2, to = 9.4, T = 300) => ({ hour: [[0, from], [T, to]], latitude: 46, day: 150, north: 318, seed: 7, weather: { cloud: 0.22, fog: 0.06 } });
-const backRacks = [-18.5, -13.2, -7.9].map((z) => ({ x: -35, z, length: 48, levels: 4, depth: 2 }));
-const hall = (over = {}) => ({ ...HALL, storeys: 1, yardColor: 0x8b8a87, ...over });
+const DOORS = [-26, -20.5, -15, -9.5, -4, 1.5, 7, 12.5];
+/** Doors on the dock wall. A trailer stands at some of the doors nothing is simulated at. */
+const doorsOn = (xs, busy = []) => xs.map((x, i) => ({ wall: 'z1', at: x, width: 3.2, height: 3.4, kind: 'dock', ...(!busy.includes(x) && i % 3 !== 2 ? { trailer: true } : {}) }));
+const hall = (over = {}) => ({ ...HALL, style: 'warehouse', office: true, sign: { at: -12 }, ...over });
+/** Early light, low and warm across the yard. */
+const morning = (T, from = 5.9, to = 6.3) => ({ hour: [[0, from], [T, to]], latitude: 48, day: 150, north: 203, seed: 7, weather: { cloud: 0.3, fog: 0.1 } });
+const YARD = { parked: 8, seed: 4 };
+/** Racking, floor markings, and pallets waiting in the lanes of the doors in `stocked`. */
+function inside(xs, stocked, over = {}) {
+  const stock = stocked.flatMap((x, k) => [14.8, 16.15, 17.5, 18.85].flatMap((z, i) => [-0.72, 0.72].flatMap((dx, j) => ((i * 5 + j * 3 + k * 7) % 4 ? [{ x: x + dx, z }] : []))));
+  return {
+    racks: [{ x0: -35, x1: 15, z0: -21, z1: -8.4, along: 'z', levels: 4 }],
+    zones: [
+      ...xs.flatMap((x) => [{ kind: 'staging', x0: x - 1.55, x1: x + 1.55, z0: 14, z1: 19.7 }, { kind: 'hatch', x0: x - 1.5, x1: x + 1.5, z0: 20, z1: 21.5 }]),
+      { kind: 'walkway', x0: -36.5, x1: -1.5, z0: 12.3, z1: 13.6 }, { kind: 'walkway', x0: -36.5, x1: 15, z0: -4.4, z1: -3.1 },
+    ],
+    stock, columns: [14.5, 14.67], seed: 4, ...over,
+  };
+}
+/** The sample models a starter is drawn with, by part; "models" in sims.json changes them. */
+const MODELS = { tractor: SAMPLES.tractor, forklift: SAMPLES.forklift, person: SAMPLES.person, pallet: SAMPLES.pallet, case: SAMPLES.case };
 
 /** A dock with a truck that arrives on camera, or one that has been standing there since before the scene. */
 const arriving = (id, x, o = {}) => ({ type: 'dock', id, position: P(x, 0, HALL.z1), yaw: -90, mode: 'outbound', interval: 100000, firstAt: 4, capacity: 6, maneuverTime: 62, handlingTime: 8, ...o });
 const parked = (id, x, o = {}) => arriving(id, x, { firstAt: 0, maneuverTime: 0.5, capacity: 60, ...o });
 
-/** Pallets carried from a pickup to a dock door by trucks on lanes one way round. */
+/** Pallets carried from a pickup to the lane of a dock door, on one-way lanes. The door's own forklift (the script's `loaders`) drives them into the trailer. */
 const shuttleFleet = ({ id = 'trucks', kind = 'forklift', vehicles = 2, from, pickup, capacity = 2, place = [-1.5, 0], door, out }) => {
-  const z1 = 15.2, z2 = 19.6, a = P(from[0], 0, from[1]);
+  const z1 = 14.4, a = P(from[0], 0, from[1]);
   return {
     type: 'fleet', id, kind, vehicles, speed: kind === 'forklift' ? 1.8 : 1.4, handlingTime: 5,
-    waypoints: { a, b: P(from[0], 0, z1), c: P(door, 0, z1), d: P(door, 0, z2), e: P(door - 6, 0, z1), f: P(door - 6, 0, z2 - 1) },
-    lanes: [['a', 'b'], ['b', 'c'], ['c', 'd'], ['c', 'e'], ['e', 'f']],
+    waypoints: { a, b: P(from[0], 0, z1), d: P(door, 0, z1), c: P(door - 4, 0, z1), e: P(door - 6, 0, z1), f: P(door - 6, 0, 17.4) },
+    lanes: [['a', 'b'], ['b', 'd'], ['d', 'c'], ['c', 'e'], ['e', 'f']],
     homes: ['e', 'f'], pickups: [{ id: pickup, at: 'a', capacity, place }], dropoffs: [{ id: `${out}-drop`, at: 'd', output: out }],
   };
 };
@@ -62,7 +81,6 @@ function pickLine({ xs, rate, pick, z = 2.5, collect = 11, to = 1.2, end = 'pall
 }
 
 const whatIf = (key, label, value, min, max, step, unit = '') => ({ key, label, value, min, max, step, unit });
-const DOORS = [-26, -20.5, -15, -9.5, -4, 1.5, 7, 12.5];
 const scenario = (name, description, duration, nodes, kpis) => ({ version: 1, name, description, seed: 7, dt: DT, duration, nodes, kpis });
 
 export const STARTERS = {
@@ -73,22 +91,28 @@ export const STARTERS = {
     controls: [whatIf('doors', 'Dock doors', 6, 3, 8, 1), whatIf('docking', 'Docking time', 62, 40, 120, 2, 's'), whatIf('forklifts', 'Forklifts', 2, 1, 3, 1)],
     build({ doors, docking, forklifts }) {
       const xs = DOORS.slice(DOORS.length - doors), me = xs[Math.floor(xs.length / 2)];
-      const T = docking + 120;
+      const when = (u) => Math.round((4 + u * docking) * 10) / 10; // a moment of the manoeuvre, 0 to 1
+      const T = docking + 120, others = xs.filter((x) => x !== me);
+      // The doors either side stay clear where there are enough of them, so the arriving truck can be seen.
+      const standing = [...others].sort((a, b) => Math.abs(b - me) - Math.abs(a - me)).slice(0, others.filter((_, i) => i % 3 !== 1).length).sort((a, b) => a - b);
       return {
         scenario: scenario('Truck and dock', 'A truck arrives, reverses onto a door and is loaded. Every figure is invented.', Math.ceil(T), [
           { type: 'source', id: 'ready', output: 'stage-belt', rate: 240, load: { ...pallet } },
           track('stage-belt', P(me + 8.4, 0.45, 10), [P(me + 5.4, 0.45, 10)], ['staging'], { speed: 0.4, style: 'roller', width: 1, spacing: 0.3 }),
           shuttleFleet({ vehicles: forklifts, from: [me + 3.9, 10], pickup: 'staging', place: [1.5, 0], door: me, out: 'door-live' }),
           arriving('door-live', me, { maneuverTime: docking }),
-          ...xs.filter((x) => x !== me).filter((_, i) => i % 3 !== 1).map((x, i) => parked(`door-${i + 1}`, x)),
+          ...standing.map((x, i) => parked(`door-${i + 1}`, x)),
         ], [{ name: 'Pallets loaded', count: 'door-live.loads' }, { name: 'Forklifts busy', utilisation: 'trucks' }]),
-        cinema: { trucks: true, building: hall({ openings: doorsOn(xs) }), sky: morning(7.6, 8.4, T), fadeWalls: { min: 0.08, margin: 2, amount: [[docking + 2, 0], [docking + 10, 1]] } },
-        dress: { seeThrough: { 'door-live': [[docking + 4, 0], [docking + 12, 1]] }, sign: { at: -10, y: 8.2, width: 13 }, doors: xs, racks: backRacks, yard: true, people: [{ path: [[me - 7, 12], [me - 16, 12], [me - 16, 17]], action: 'push' }, { path: [[me - 3.2, 17], [me - 3.2, 12]], action: 'walk' }] },
+        cinema: {
+          trucks: true, loaders: ['door-live'], building: hall({ openings: doorsOn(xs, xs.filter((x) => Math.abs(x - me) < 6)), sign: { at: -27 } }), yard: YARD, sky: morning(T), look: { preset: 'golden' }, models: MODELS,
+          interior: inside(xs, xs.filter((x) => Math.abs(x - me + 3) > 8 && x < me)), xray: [[docking + 6, 0], [docking + 14, 1]], fadeWalls: { min: 0, margin: 1, amount: [[docking + 6, 0], [docking + 14, 1]] },
+          people: [{ action: 'push', path: [[me - 4, 12.95], [-35, 12.95]], start: -9 }, { action: 'walk', path: [[-34, -3.7], [12, -3.7]], start: -20 }, { action: 'stand', path: [[me - 3.4, 11.4]], facing: -60 }],
+        },
         tour: [
-          { id: 'yard', d: 5, sim: [2, 24], title: 'The yard', camera: { kind: 'orbit', around: [me - 4, 2, 27], radius: 58, height: 17, from: 46, to: 62, fov: 32 } },
-          { id: 'arrive', d: 5, sim: [24, 44], title: 'A truck arrives', camera: { kind: 'follow', target: 'truck:door-live', back: -17, up: 2.6, side: 7, ahead: 4, smooth: 1.2, fov: 34, transition: { blend: 1.4, ease: 'in-out', arc: 1 } }, tall: { back: -24, side: 5 } },
-          { id: 'reverse', d: 6, sim: [44, docking + 5], title: 'Onto the door', camera: { kind: 'crane', target: [me, 1.6, 27], distance: 25, azimuth: 34, fromHeight: 1.6, toHeight: 9, fov: 36, transition: { blend: 1.6, ease: 'in-out' } } },
-          { id: 'load', d: 6, sim: [docking + 5, docking + 62], title: 'Loaded', camera: { kind: 'orbit', around: [me + 1, 0.5, 18.5], radius: 21, height: 11, from: 72, to: 46, fov: 38, transition: { blend: 1.8, ease: 'in-out', arc: 2 } } },
+          { id: 'yard', d: 5, sim: [3, 9], title: 'The yard', camera: { kind: 'keys', fov: 38, keys: [{ at: 0, position: [-62, 13, 72], target: [-15, 2, 22] }, { at: 5, position: [-54, 8, 76], target: [-12, 2, 26] }] } },
+          { id: 'arrive', d: 5, sim: [when(0.14), when(0.23)], title: 'A truck arrives', camera: { kind: 'keys', fov: 40, keys: [{ at: 0, position: [-29, 5.2, 79], target: 'truck:door-live' }, { at: 5, position: [-26, 5.8, 79], target: 'truck:door-live' }] } },
+          { id: 'reverse', d: 7, sim: [when(0.64), when(1)], title: 'Onto the door', camera: { kind: 'keys', fov: 42, keys: [{ at: 0, position: [me + 15.5, 0.5, 49], target: 'truck:door-live' }, { at: 7, position: [me + 8.6, 2.4, 44], target: [me, 1.6, 29] }] } },
+          { id: 'load', d: 6, sim: [docking + 14, docking + 56], title: 'Loaded', camera: { kind: 'keys', fov: 38, keys: [{ at: 0, position: [me + 10.5, 4.4, 41], target: [me, 0.7, 28] }, { at: 6, position: [me + 8.5, 3.4, 42], target: [me, 0.7, 28.5] }] } },
         ],
       };
     },
@@ -107,14 +131,19 @@ export const STARTERS = {
           shuttleFleet({ kind: 'agv', vehicles: trucks, from: [10.6, 11], pickup: 'staging', door: 1.5, out: 'door-live' }),
           arriving('door-live', 1.5, { firstAt: 4, maneuverTime: 62, capacity: 8 }), parked('door-1', -9.5), parked('door-2', -20.5), parked('door-3', 12.5),
         ], [{ name: 'Cartons palletized / h', rate: 'palletizer.cases' }, { name: 'Pallets built', count: 'palletizer.pallets' }, { name: 'Wrapper busy', utilisation: 'wrapper' }, { name: 'Trucks busy', utilisation: 'trucks' }, { name: 'Pallets in the trailer', count: 'door-live.loads' }]),
-        cinema: { trucks: true, wrappers: ['wrapper'], building: hall({ openings: doorsOn(DOORS.slice(1)) }), sky: morning(8, 9.6, T), cutaway: { open: [[70, 0], [100, 1]], lift: 16, stagger: 0.2, fade: 0 }, fadeWalls: { min: 0.06, margin: 3, amount: [[70, 0], [92, 1]] } },
-        dress: { seeThrough: { 'door-live': [[180, 0], [196, 1]] }, sign: { at: -12, y: 8.2, width: 14 }, doors: DOORS.slice(1), racks: backRacks, yard: true, people: [{ path: [[-33, 14.5], [-12, 14.5], [-12, 18]], action: 'push' }, { path: [[-16, 17.8], [-30, 17.8]], action: 'carry' }, { path: [[-34, -1.6], [8, -1.6]], action: 'walk' }], vehicles: [{ model: 'forklift', path: [[-34, -5.2], [12, -5.2]], speed: 2.2 }] },
+        cinema: {
+          trucks: true, loaders: ['door-live'], wrappers: ['wrapper'], building: hall({ openings: doorsOn(DOORS.slice(1), [-20.5, -9.5, 1.5, 7, 12.5]) }), yard: YARD, sky: morning(T), look: { preset: 'golden' }, models: MODELS,
+          interior: inside(DOORS.slice(1), [-20.5, -15, -9.5]), cutaway: { open: [[70, 0], [100, 1]], lift: 30, stagger: 0, fade: 0, ease: 'smooth' }, fadeWalls: { min: 0, margin: 1, amount: [[100, 0], [108, 1]] }, xray: [[180, 0], [196, 1]],
+          people: [{ action: 'push', path: [[-35, 12.95], [-4, 12.95]], start: -10 }, { action: 'carry', path: [[12, -3.7], [-30, -3.7]], start: -25 }, { action: 'walk', path: [[-35.6, 19], [-35.6, 13], [-35.6, -3.4], [-8, -3.4]], start: -60 }, { action: 'stand', path: [[-0.6, 8.4]], facing: -50 }, { action: 'lift', path: [[-31.4, 8]], facing: 180 }],
+        },
+        dress: { vehicles: [{ model: 'forklift', path: [[-34, -5.8], [12, -5.8]], speed: 2.2 }] },
         tour: [
-          { id: 'outside', d: 5, sim: [10, 50], title: 'The building', camera: { kind: 'orbit', around: [-8, 2, 20], radius: 74, height: 22, from: 52, to: 66, fov: 32 } },
-          { id: 'open', d: 6, sim: [66, 120], title: 'Opened up', camera: { kind: 'orbit', around: [-9, 0, 3], radius: 52, height: 40, from: 66, to: 44, fov: 36, transition: { blend: 2, ease: 'in-out' } } },
-          { id: 'pick', d: 6, sim: [120, 150], title: 'Picking', camera: { kind: 'keys', fov: 38, transition: { blend: 2.2, ease: 'in-out' }, keys: [{ at: 0, position: [-24, 3.4, 11.4], target: [-18, 1, 5.5] }, { at: 6, position: [-12.5, 2.7, 10.2], target: [-6, 1.1, 5.6] }] } },
-          { id: 'pallet', d: 5, sim: [150, 196], title: 'Palletized and wrapped', camera: { kind: 'orbit', around: [4.4, 1, 11], radius: 10, height: 3.6, from: 118, to: 62, fov: 38, transition: { blend: 2, ease: 'in-out' } } },
-          { id: 'load', d: 6, sim: [196, 270], title: 'Into the trailer', camera: { kind: 'orbit', around: [2.5, 0.5, 18.5], radius: 21, height: 11, from: 74, to: 50, fov: 38, transition: { blend: 2, ease: 'in-out', arc: 2 } } },
+          { id: 'outside', d: 5, sim: [10, 50], title: 'The building', camera: { kind: 'keys', fov: 38, keys: [{ at: 0, position: [-58, 14, 70], target: [-10, 2, 16] }, { at: 5, position: [-50, 18, 66], target: [-9, 2, 14] }] } },
+          { id: 'open', d: 6, sim: [66, 112], title: 'Opened up', camera: { kind: 'keys', fov: 38, keys: [{ at: 0, position: [-50, 18, 66], target: [-9, 2, 14] }, { at: 5, position: [-43, 36, 47], target: [-9, 0, 2] }, { at: 6, position: [-42, 36.5, 46], target: [-9, 0, 2] }] } },
+          { id: 'floor', d: 5, sim: [118, 128], title: 'The floor', camera: { kind: 'keys', fov: 46, keys: [{ at: 0, position: [-35.2, 3, -0.8], target: [-13, 1, 4.6] }, { at: 5, position: [-31.5, 3.6, -0.4], target: [-11, 0.8, 4.6] }] } },
+          { id: 'pick', d: 5, sim: [138, 146], title: 'Picking', camera: { kind: 'keys', fov: 36, keys: [{ at: 0, position: [-8.2, 1.75, 9.4], target: [-12.2, 1.1, 6.1] }, { at: 5, position: [-9, 1.6, 9.5], target: [-12.2, 1.1, 6.1] }] } },
+          { id: 'pallet', d: 5, sim: [150, 166], title: 'Palletized', camera: { kind: 'keys', fov: 40, keys: [{ at: 0, position: [5.8, 1.6, 14.6], target: [2.6, 1, 10.8] }, { at: 5, position: [4.4, 1.3, 15], target: [2.6, 1, 10.8] }] } },
+          { id: 'load', d: 6, sim: [204, 224], title: 'Into the trailer', camera: { kind: 'keys', fov: 38, keys: [{ at: 0, position: [12, 4.2, 41], target: [1.7, 0.7, 28] }, { at: 6, position: [10, 3.2, 42], target: [1.7, 0.7, 28.5] }] } },
         ],
       };
     },
@@ -132,7 +161,7 @@ export const STARTERS = {
         const z = 3.5 + 3 * i, n = i + 1;
         return [
           run(`spur-${n}`, P(-5, Y, z - 1), 90, [{ arc: [1, 90] }], [`pick-${n}`]),
-          { type: 'station', id: `pick-${n}`, position: P(-6.5, Y, z), yaw: 90, processTime: { uniform: [pick * 0.75, pick * 1.25] }, output: `exit-${n}` },
+          { type: 'station', id: `pick-${n}`, position: P(-6.5, Y, z), yaw: 0, operatorAt: [0, 0.95], processTime: { uniform: [pick * 0.75, pick * 1.25] }, output: `exit-${n}` },
           run(`exit-${n}`, P(-7, Y, z), 180, [{ arc: [1, 90] }], [['home', 'back-2', 'back-1'][i]]),
         ];
       });
@@ -152,13 +181,16 @@ export const STARTERS = {
           ], [{ name: 'Lines picked / h', rate: 'release.lines' }, { name: 'Orders completed', count: 'orders.completed' }, { name: 'Pickers busy', utilisation: 'pick-1' }]),
           demand: [{ type: 'orders', rate: rate * 0.65, lines: { choice: [[1, 5], [2, 3], [3, 2]] }, skus: { count: 300, zipf: 0.8 }, release: { from: ['storage'], to: ['pick-1', 'pick-2', 'pick-3'], wip: 4 } }],
         },
-        cinema: { building: hall({ x0: -24, x1: 26, z0: -20, z1: 20, height: 12 }), sky: morning(9, 10, T), cutaway: { open: 1, lift: 16, stagger: 0, fade: 0 }, fadeWalls: { min: 0.06, margin: 3 } },
-        dress: { racks: [-16, -10.5].map((z) => ({ x: -20, z, length: 42, levels: 4, depth: 2 })), people: [{ path: [[-12, 14], [10, 14]], action: 'push' }, { path: [[-13, 2], [-13, 11]], action: 'walk' }] },
+        cinema: {
+          building: hall({ x0: -24, x1: 26, z0: -20, z1: 20, height: 12, sign: false, office: false }), sky: morning(T), look: { preset: 'golden' }, models: { person: SAMPLES.person, 'load:tote': SAMPLES['load:tote'] }, fadeWalls: { min: 0, margin: 1 },
+          interior: { racks: [{ x0: -21, x1: 23, z0: -19, z1: -6.2, along: 'z', levels: 4 }, { x0: -3, x1: 23, z0: 13.6, z1: 19, along: 'x', levels: 4 }], zones: [{ kind: 'walkway', x0: -22.5, x1: 24, z0: 11.4, z1: 12.7 }, { kind: 'walkway', x0: -12.9, x1: -11.6, z0: -4, z1: 11.4 }, { kind: 'staging', x0: -20, x1: -15, z0: 1, z1: 8 }], stock: [[-19, 2.2], [-19, 3.6], [-17.4, 2.2], [-17.4, 5], [-19, 6.4], [-17.4, 6.4]].map(([x, z]) => ({ x, z })), columns: [12.5, 13.33], clear: [[-11.5, 6.66]], seed: 4 },
+          people: [{ action: 'push', path: [[20, 12.05], [-20, 12.05]], start: -28, speed: 1 }, { action: 'walk', path: [[-12.25, 7.4], [-12.25, -3.4]], start: -4 }, { action: 'stand', path: [[-9.9, 1.4]], facing: -35 }],
+        },
         tour: [
-          { id: 'aisle', d: 5, sim: [116, 138], title: 'Storage', camera: { kind: 'keys', fov: 40, keys: [{ at: 0, position: [-13, 6.8, 13.5], target: [2, 3, 0] }, { at: 5, position: [-12, 4.4, 10.5], target: [-1, 2.4, 1] }] } },
-          { id: 'stations', d: 6, sim: [138, 160], title: 'To a person', camera: { kind: 'orbit', around: [-6.4, 1.2, 6.5], radius: 8.5, height: 3.4, from: 168, to: 118, fov: 38, transition: { blend: 2, ease: 'in-out' } } },
-          { id: 'pick', d: 6, sim: [160, 172], title: 'Picked', camera: { kind: 'orbit', around: [-6.8, 1.2, 6.5], radius: 4.4, height: 1.5, from: 150, to: 112, fov: 36, transition: { blend: 1.8, ease: 'in-out' } } },
-          { id: 'shuttles', d: 5, sim: [172, 190], title: 'Fast behind', camera: { kind: 'dolly', from: [-5, 3.4, -4.6], to: [10, 4.8, -5.2], target: [6, 3, 0], fov: 42 } },
+          { id: 'aisle', d: 5, sim: [116, 134], title: 'Storage', camera: { kind: 'keys', fov: 46, keys: [{ at: 0, position: [-14.8, 4.8, 11], target: [-1, 2, 1] }, { at: 5, position: [-13.2, 3.6, 10.8], target: [-3, 1.6, 2.4] }] } },
+          { id: 'stations', d: 6, sim: [137, 152], title: 'To a person', camera: { kind: 'keys', fov: 44, keys: [{ at: 0, position: [-12.8, 3.3, 10.6], target: [-5, 1, 4] }, { at: 6, position: [-10.6, 2.6, 10.8], target: [-5.6, 1, 5.4] }] } },
+          { id: 'pick', d: 6, sim: [160, 168], title: 'Picked', camera: { kind: 'keys', fov: 38, keys: [{ at: 0, position: [-8.8, 1.75, 9.4], target: [-6.6, 1.1, 6.5] }, { at: 6, position: [-9.4, 1.6, 8.7], target: [-6.6, 1.1, 6.6] }] } },
+          { id: 'shuttles', d: 5, sim: [172, 190], title: 'Fast behind', camera: { kind: 'keys', fov: 46, keys: [{ at: 0, position: [-3.8, 3.4, -4.6], target: [10, 1.8, 0] }, { at: 5, position: [-4, 1.6, -4.4], target: [10, 2.4, 0] }] } },
         ],
       };
     },
@@ -179,13 +211,16 @@ export const STARTERS = {
           shuttleFleet({ vehicles: forklifts, from: [10.6, 11], pickup: 'staging', door: 1.5, out: 'door-live' }),
           parked('door-live', 1.5, { capacity: 10, handlingTime: 8 }), parked('door-1', -9.5), parked('door-2', 12.5),
         ], [{ name: 'Pallets built', count: 'palletizer.pallets' }, { name: 'Wrapper busy', utilisation: 'wrapper' }, { name: 'Forklifts busy', utilisation: 'trucks' }, { name: 'Pallets in the trailer', count: 'door-live.loads' }]),
-        cinema: { trucks: true, wrappers: ['wrapper'], building: hall({ openings: doorsOn(DOORS.slice(3)) }), sky: morning(9, 10.4, T), cutaway: { open: 1, lift: 16, stagger: 0, fade: 0 }, fadeWalls: { min: 0.06, margin: 3 } },
-        dress: { seeThrough: { 'door-live': 1 }, doors: DOORS.slice(3), racks: backRacks, yard: true, people: [{ path: [[-4, 14], [-18, 14]], action: 'walk' }, { path: [[-20, 8], [-10, 8]], action: 'push' }] },
+        cinema: {
+          trucks: true, loaders: ['door-live'], wrappers: ['wrapper'], building: hall({ openings: doorsOn(DOORS.slice(3), [-9.5, 1.5, 7, 12.5]) }), yard: YARD, sky: morning(T), look: { preset: 'golden' }, models: MODELS,
+          interior: inside(DOORS.slice(3), [-9.5]), fadeWalls: { min: 0, margin: 1 }, xray: 1,
+          people: [{ action: 'walk', path: [[-34, 12.95], [-3, 12.95]], start: -14 }, { action: 'push', path: [[12, -3.7], [-30, -3.7]], start: -22 }, { action: 'stand', path: [[-0.4, 8.6]], facing: -55 }],
+        },
         tour: [
-          { id: 'build', d: 6, sim: [60, 90], title: 'Built', camera: { kind: 'orbit', around: [2.4, 1.2, 11], radius: 8.5, height: 2.6, from: 128, to: 84, fov: 38 } },
-          { id: 'wrap', d: 5, sim: [90, 116], title: 'Wrapped', camera: { kind: 'orbit', around: [6.4, 1.1, 11], radius: 7.5, height: 2.4, from: 100, to: 62, fov: 38, transition: { blend: 1.8, ease: 'in-out' } } },
-          { id: 'carry', d: 6, sim: [116, 142], title: 'Carried', camera: { kind: 'follow', target: 'vehicle:trucks/0', back: 7.5, up: 3.2, azimuth: 118, ahead: 0.6, smooth: 2, fov: 40, transition: { blend: 1.8, ease: 'in-out' } } },
-          { id: 'load', d: 6, sim: [142, 240], title: 'Loaded', camera: { kind: 'orbit', around: [2.5, 0.5, 18.5], radius: 20, height: 10.5, from: 74, to: 48, fov: 38, transition: { blend: 2, ease: 'in-out', arc: 2 } } },
+          { id: 'build', d: 5, sim: [70, 86], title: 'Built', camera: { kind: 'keys', fov: 40, keys: [{ at: 0, position: [5.8, 1.6, 14.6], target: [2.6, 0.9, 10.8] }, { at: 5, position: [4.4, 1.3, 15], target: [2.6, 0.9, 10.8] }] } },
+          { id: 'wrap', d: 5, sim: [90, 106], title: 'Wrapped', camera: { kind: 'keys', fov: 40, keys: [{ at: 0, position: [9.8, 1.6, 14], target: [6.2, 0.9, 11] }, { at: 5, position: [9, 1.9, 14.8], target: [6.3, 0.9, 11] }] } },
+          { id: 'load', d: 5, sim: [148, 157], title: 'Carried', camera: { kind: 'keys', fov: 46, keys: [{ at: 0, position: [6.8, 1.4, 12.8], target: 'loader:door-live' }, { at: 5, position: [6.2, 1.3, 13.2], target: 'loader:door-live' }] } },
+          { id: 'trailer', d: 6, sim: [158.5, 169], title: 'Into the trailer', camera: { kind: 'keys', fov: 52, keys: [{ at: 0, position: [1.5, 2, 35], target: 'loader:door-live' }, { at: 6, position: [1.3, 2.3, 35.1], target: 'loader:door-live' }] } },
         ],
       };
     },
@@ -205,5 +240,5 @@ export function buildStarter(id, params = {}) {
   });
   for (const k of Object.keys(params)) if (!s.controls.some((c) => c.key === k)) throw new Error(`${id}: no setting "${k}" (it has ${s.controls.map((c) => c.key).join(', ')})`);
   const filled = Object.fromEntries(controls.map((c) => [c.key, c.value])), made = s.build(filled);
-  return { id, params: filled, controls, ...made, cinema: { cinema: 1, captions: false, ...made.cinema } };
+  return { id, params: filled, controls, dress: {}, ...structuredClone(made), cinema: { cinema: 1, captions: false, ...structuredClone(made.cinema) } };
 }

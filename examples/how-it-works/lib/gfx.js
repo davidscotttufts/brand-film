@@ -218,10 +218,12 @@
   }
 
   /** The credit lines the film's clips need (clips/manifest.js), joined, in a small label: for the end card. */
-  function credits(el, { separator = ' · ', prefix = '' } = {}) {
-    const lines = root.CLIP_CREDITS ?? [];
+  function credits(el, { separator = ' · ', prefix = '', modelsPrefix = '3D models: ' } = {}) {
+    const clips = root.CLIP_CREDITS ?? [], models = root.SIM_CREDITS ?? [], lines = [...clips];
+    // The 3D models of the simulations, one line for each licence: their makers ask to be named where the work is shown.
+    for (const licence of new Set(models.map((m) => m.licence))) lines.push(`${modelsPrefix}${[...new Set(models.filter((m) => m.licence === licence).map((m) => m.text))].join(separator)} (${licence}, adapted)`);
     el.textContent = lines.length ? prefix + lines.join(separator) : '';
-    css(el, { font: '400 var(--video-size-mono-label-min) var(--video-font-label)', lineHeight: '1.5' });
+    css(el, { font: `400 ${models.length ? 'max(var(--video-size-mono-label-min), var(--video-size-readable-floor))' : 'var(--video-size-mono-label-min)'} var(--video-font-label)`, lineHeight: '1.5' });
     return lines;
   }
 

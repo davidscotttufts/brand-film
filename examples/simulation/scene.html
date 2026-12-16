@@ -27,7 +27,7 @@
   #open { left: 0; top: 0; bottom: 0; width: 44%; background: var(--video-stage); padding: 0 80px 0 var(--video-margin); box-sizing: border-box;
           display: flex; flex-direction: column; justify-content: center; }
   #open h1 { margin: 0; font: 700 112px/1.02 var(--video-font-headline); letter-spacing: -0.03em; }
-  #open p { margin: 36px 0 0; font: 400 var(--video-size-body-max)/1.35 var(--video-font-body); color: var(--video-stage-muted); }
+  #open p { margin: 36px 0 0; font: 400 var(--video-size-body-max)/1.35 var(--video-font-body); color: var(--video-stage-muted); text-wrap: balance; }
   #open img { width: 250px; margin-bottom: 64px; }
   [data-aspect="9x16"] #open { width: auto; right: 0; bottom: auto; height: 43%; padding: 200px var(--video-margin) 0; justify-content: flex-start; }
   [data-aspect="1x1"] #open { width: auto; right: 0; bottom: auto; height: 46%; padding: 0 var(--video-margin); }
@@ -35,12 +35,13 @@
 
   .title { left: var(--video-margin); right: var(--video-margin); top: 130px; font: 700 var(--video-size-scene-title)/1.05 var(--video-font-headline); letter-spacing: -0.02em; }
   #flow { left: var(--video-margin); right: var(--video-margin); top: 330px; height: 330px; }
-  #cta { left: var(--video-margin); right: var(--video-margin); bottom: 130px; display: flex; justify-content: space-between; align-items: flex-end; }
+  #credits { left: var(--video-margin); right: var(--video-margin); bottom: 56px; color: var(--video-stage-muted); }
+  #cta { left: var(--video-margin); right: var(--video-margin); bottom: 190px; display: flex; justify-content: space-between; align-items: flex-end; }
   #cta div { font: 600 60px/1.15 var(--video-font-headline); } #cta small { display: block; margin-top: 14px; font: 400 var(--video-size-mono-label-max)/1.4 var(--video-font-label); color: var(--video-stage-muted); }
   #cta img { width: 250px; }
   kbd { font: 600 0.8em/1 var(--video-font-label); border: 3px solid var(--video-accent-on-stage); color: var(--video-accent-on-stage); border-radius: 12px; padding: 0.12em 0.4em; }
-  [data-aspect="9x16"] .title { top: 250px; } [data-aspect="9x16"] #flow { top: 470px; height: 780px; } [data-aspect="9x16"] #cta { bottom: 400px; } [data-aspect="9x16"] #cta img { display: none; }
-  [data-aspect="1x1"] .title { top: 80px; font-size: 60px; } [data-aspect="1x1"] #flow { top: 190px; height: 560px; } [data-aspect="1x1"] #cta { bottom: 64px; } [data-aspect="1x1"] #cta div { font-size: 44px; } [data-aspect="1x1"] #cta img { display: none; }
+  [data-aspect="9x16"] .title { top: 250px; } [data-aspect="9x16"] #flow { top: 470px; height: 780px; } [data-aspect="9x16"] #cta { bottom: 470px; } [data-aspect="9x16"] #credits { bottom: 210px; } [data-aspect="9x16"] #cta img { display: none; }
+  [data-aspect="1x1"] .title { top: 80px; font-size: 60px; } [data-aspect="1x1"] #flow { top: 190px; height: 560px; } [data-aspect="1x1"] #cta { bottom: 190px; } [data-aspect="1x1"] #credits { bottom: 40px; } [data-aspect="1x1"] #cta div { font-size: 44px; } [data-aspect="1x1"] #cta img { display: none; }
 
   #detail .title { top: 150px; } #settings { left: var(--video-margin); right: var(--video-margin); top: 330px; height: 560px; }
   [data-aspect="9x16"] #settings { top: 560px; }
@@ -50,7 +51,7 @@
 <div id="stage">
   <div class="layer" id="L0">
     <div class="abs full" id="arrival"></div>
-    <div class="abs" id="open"><img src="assets/logo-on-stage.svg" alt="Example"><h1>From the road <em>to the trailer</em></h1><p>An invented distribution centre, simulated.</p></div>
+    <div class="abs" id="open"><img src="assets/logo-on-stage.svg" alt="Example"><h1>From the road <em>to the trailer</em></h1><p>An invented distribution centre, simulated and sped up.</p></div>
   </div>
   <div class="layer" id="L1"><div class="abs full" id="centre"></div></div>
   <div class="layer" id="L2"><div class="abs full" id="picking"></div></div>
@@ -59,6 +60,7 @@
     <div class="abs title">One building, <em>four steps.</em></div>
     <div class="abs" id="flow"></div>
     <div class="abs" id="cta"><div>Press <kbd>T</kbd> and take control.<small>npm run player</small></div><img src="assets/logo-on-stage.svg" alt=""></div>
+    <div class="abs" id="credits"></div>
   </div>
   <!-- A detail, in the player only (Enter during the pallets). -->
   <div class="layer" id="detail" style="visibility:hidden">
@@ -91,52 +93,62 @@ const STEPS = [
 ];
 const chain = GFX.transition.chain([$('L0'), $('L1'), $('L2'), $('L3'), $('L4')], STEPS);
 
-// 1 · A truck arrives. 66 simulated seconds in fifteen of film; the
-// shot changes on the word "reverses" once the film is narrated.
+// Cameras move between keys: metres, y up, the yard at the far z. A target is a
+// point, or something that moves. `tall` is for the 9:16 film.
+const keys = (fov, ...list) => ({ kind: 'keys', fov, keys: list.map(([at, position, target]) => ({ at, position, target })) });
+const move = (from, to, d) => [[0, ...from], [d, ...to]];
+const TRUCK = 'truck:door-live', LOADER = 'loader:door-live';
+
+// 1 · A truck arrives. The yard and the road in near real time, the docking
+// sped up; the shot changes on the word "reverses" once the film is narrated.
 const X = 1.5; // the truck's door, metres along the wall
 const arrival = GFX.sim($('arrival'), 'arrival', {
   at: 0, until: 16, label: 'Truck and dock',
   shots: [
-    { id: 'yard', at: 0, sim: [4, 17], camera: { kind: 'orbit', around: wide ? [X - 17, 2, 32] : [X - 4, tall ? 12 : 9, 30], radius: wide ? 60 : 74, height: 18, from: 42, to: 52, fov: 32 } },
-    { id: 'arrive', at: 5.2, sim: [17, 43], title: 'In from the road', camera: { kind: 'follow', target: 'truck:door-live', back: -17, up: 2.6, side: 7, ahead: 4, smooth: 1.2, fov: 34, transition: { blend: 1.4, ease: 'in-out', arc: 1 } }, tall: { back: -19, side: 6 } },
-    { id: 'reverse', at: { word: 'reverses', or: 9.8 }, sim: [43, 70], title: 'Back onto the door', note: 'Docking, at five times real time', camera: { kind: 'crane', target: [X, 1.6, 27], distance: 25, azimuth: 34, fromHeight: 1.8, toHeight: 9, fov: 36, transition: { blend: 1.6, ease: 'in-out' } } },
+    { id: 'yard', at: 0, sim: [4, 9.4], camera: wide ? keys(38, ...move([[-60, 12, 73], [-44, 2, 28]], [[-53, 9, 76], [-38, 2, 32]], 5.4)) : keys(40, ...move([[-52, 12, 70], [-12, tall ? 13 : 12, 22]], [[-46, 9, 74], [-10, tall ? 12 : 11, 26]], 5.4)) },
+    { id: 'arrive', at: 5.2, sim: [12.6, 17.5], title: 'In from the road', camera: keys(40, ...move([[-29, 5.2, 79], TRUCK], [[-26, 5.8, 79], TRUCK], 4.6)) },
+    { id: 'reverse', at: { word: 'reverses', or: 9.8 }, sim: [45, 67], title: 'Back onto the door', note: 'Docking, sped up', camera: keys(42, ...move([[X + 15.5, 0.5, 49], TRUCK], [[X + 8.6, 2.4, 44], [X, 1.6, 29]], 5.6)) },
   ],
-  pins: [{ on: [X, 5.5, 22.4], text: 'Door 4', note: 'ready to load', from: 12.4, until: 15.2, lift: 1.2, side: 'right' }],
+  pins: [{ on: [X, 4.2, 22.4], text: 'Door 4', note: 'ready to load', from: 13.4, until: 15.6, lift: 1.8, side: 'right' }],
 });
-// 2 · The whole building.
+// 2 · The whole building, then down on its floor.
 const centre = GFX.sim($('centre'), 'centre', {
   at: 15, until: 28, label: 'Distribution centre',
   shots: [
-    { id: 'open', at: 15, sim: [64, 118], title: 'Open the building', camera: { kind: 'orbit', around: [-9, 0, 3], radius: 54, height: 40, from: 66, to: 46, fov: 36 }, tall: { radius: 60, height: 60 } },
-    { id: 'pick', at: 21.4, sim: [118, 148], title: 'Picked along the belt', camera: { kind: 'keys', fov: 38, transition: { blend: 2.2, ease: 'in-out' }, keys: [{ at: 0, position: [-24, 3.4, 11.4], target: [-18, 1, 5.5] }, { at: 6, position: [-12.5, 2.7, 10.2], target: [-6, 1.1, 5.6] }] } },
+    { id: 'open', at: 15, sim: [64, 112], title: 'Open the building', camera: keys(38, [0, [-50, 18, 66], [-9, 2, 14]], [5.2, [-43, 36, 47], [-9, 0, 2]], [6.4, [-42, 36.6, 46], [-9, 0, 2]]) },
+    { id: 'floor', at: 21.2, sim: [118, 123], title: 'On the floor', camera: keys(46, ...move([[-35.2, 3, -0.8], [-13, 1, 4.6]], [[-33, 3.4, -0.5], [-12, 0.9, 4.6]], 3.2)) },
+    { id: 'pick', at: 24.4, sim: [139, 143.5], title: 'Picked along the belt', camera: keys(36, ...move([[-8.2, 1.75, 9.4], [-12.2, 1.1, 6.1]], [[-8.9, 1.65, 9.5], [-12.2, 1.1, 6.1]], 3.6)) },
   ],
   hud: [{ kpi: 'Cartons palletized / h', label: 'cartons an hour' }],
 });
-// 3 · Goods to person. The last shot slows the world to a quarter of real time.
+// 3 · Goods to person.
 const picking = GFX.sim($('picking'), 'picking', {
   at: 27, until: 37, label: 'Goods-to-person picking',
   shots: [
-    { id: 'stations', at: 27, sim: [137, 159], title: 'Storage comes to people', camera: { kind: 'orbit', around: [-6.4, 1.2, 6.5], radius: 9.5, height: 4, from: 172, to: 132, fov: 38 } },
-    { id: 'hands', at: 32.2, sim: [160, 168.5], title: 'A pick every few seconds', camera: { kind: 'orbit', around: [-6.4, 1.1, 6.5], radius: 4.8, height: 1.9, from: 150, to: 122, fov: 36, transition: { blend: 1.8, ease: 'in-out' } } },
+    { id: 'stations', at: 27, sim: [137, 149], title: 'Storage comes to people', camera: keys(46, ...move([[-14.4, 4.4, 11], [-2, 1.8, 1.6]], [[-12.4, 3.2, 10.6], [-4.6, 1.1, 4]], 5.2)) },
+    { id: 'hands', at: 32.2, sim: [160, 165], title: 'A pick every few seconds', camera: keys(38, ...move([[-8.8, 1.75, 9.4], [-6.6, 1.1, 6.5]], [[-9.3, 1.6, 8.8], [-6.6, 1.1, 6.6]], 4.8)) },
   ],
-  pins: [{ on: [0, 2.4, 0.9], text: 'Automated storage', note: 'shuttles on nine levels', from: 28.6, until: 31.8, lift: 1.2, side: 'right' }],
+  pins: [{ on: [0, 4.4, 0.9], text: 'Automated storage', note: 'shuttles on nine levels', from: 28.4, until: 31.8, lift: 0.9, side: 'right' }],
   hud: [{ kpi: 'Orders completed', label: 'orders done' }],
 });
-// 4 · Pallets, to the trailer.
+// 4 · Pallets, into the trailer.
 const pallets = GFX.sim($('pallets'), 'pallets', {
   at: 36, until: 47.6, label: 'Pallet flow to the trailer',
   shots: [
-    { id: 'build', at: 36, sim: [64, 92], title: 'Built and wrapped', camera: { kind: 'orbit', around: [4, 1.1, 11], radius: 10, height: 3, from: 122, to: 80, fov: 38 } },
-    { id: 'load', at: 41.4, sim: [130, 236], title: 'Into the trailer', camera: { kind: 'orbit', around: [1.2, 0.4, 20.6], radius: 18.5, height: 11, from: 76, to: 54, fov: 38, transition: { blend: 2.2, ease: 'in-out', arc: 2 } } },
+    { id: 'build', at: 36, sim: [72, 82], title: 'Built by a robot', camera: keys(40, ...move([[5.8, 1.6, 14.6], [2.6, 0.9, 10.8]], [[4.6, 1.3, 15], [2.6, 0.9, 10.8]], 3.4)) },
+    { id: 'wrap', at: 39.2, sim: [91, 105], title: 'Wrapped', camera: keys(40, ...move([[9.8, 1.6, 14], [6.2, 0.9, 11]], [[9.2, 1.9, 14.6], [6.3, 0.9, 11]], 2.8)) },
+    { id: 'load', at: 41.9, sim: [149.5, 157], title: 'Off to the dock', camera: keys(46, ...move([[6.8, 1.4, 12.8], LOADER], [[6.3, 1.3, 13.2], LOADER], 2.4)), tall: keys(46, ...move([[4.6, 1.4, 13.6], LOADER], [[4.4, 1.3, 13.8], LOADER], 2.4)) },
+    { id: 'trailer', at: 44.2, sim: [159.5, 169], title: 'Into the trailer', camera: keys(52, ...move([[1.5, 2, 35], LOADER], [[1.3, 2.3, 35.1], LOADER], 3.4)) },
   ],
-  pins: [{ on: 'node:wrapper', text: 'Stretch wrapper', kpi: 'Wrapper busy', from: 37.6, until: 40.8, lift: 2.5, side: 'right' }],
-  hud: [{ kpi: 'Pallets built', label: 'pallets built' }, { kpi: 'Pallets in the trailer', label: 'in the trailer', from: 42.4 }],
+  pins: [{ on: 'node:wrapper', text: 'Stretch wrapper', note: 'busy', kpi: 'Wrapper busy', from: 39.6, until: 41.7, lift: 1.5, side: 'right' }],
+  hud: [{ kpi: 'Pallets built', label: 'pallets built' }],
 });
 
 const flow = GFX.blocks($('flow'), [{ id: 'steps', kind: 'flow', direction: wide ? 'right' : 'down', steps: [
   { label: 'Arrive', note: 'A truck reverses onto its door' }, { label: 'Pick', note: 'People and storage fill cartons' },
   { label: 'Build', note: 'Cartons stack and are wrapped' }, { label: 'Load', note: 'Forklifts fill the trailer' },
 ] }], { at: 47.7, each: 0.7 });
+GFX.credits($('credits')); // the makers of the 3D models, whose licence asks to be named
 const settings = GFX.blocks($('settings'), [{ id: 'table', kind: 'table', columns: [{ label: 'Setting' }, { label: 'Value', align: 'end' }], rows: [
   ['Cartons an hour', '2,400'], ['Layers a pallet', '3'], ['Wrapping time', '16 s'], ['Forklifts', '2'],
 ], source: 'sims.json; every figure is invented' }], { at: 0.3 });
@@ -168,7 +180,7 @@ function render(t) {
   const k = ease(clamp01((t - 4.4) / 0.9)); // the opening panel slides away
   $('open').style.transform = wide ? `translateX(${(-102 * k).toFixed(2)}%)` : `translateY(${(-102 * k).toFixed(2)}%)`;
   const c = ease(clamp01((t - 51.2) / 0.6));
-  $('cta').style.opacity = c.toFixed(3); $('cta').style.transform = `translateY(${((1 - c) * 24).toFixed(1)}px)`;
+  $('credits').style.opacity = $('cta').style.opacity = c.toFixed(3); $('cta').style.transform = `translateY(${((1 - c) * 24).toFixed(1)}px)`;
 }
 
 Object.assign(window, { DURATION, FPS, CAPTIONS, POSTER_T, SFX, ASPECTS, CHAPTERS, BRANCHES, renderBranch, render });

@@ -218,7 +218,8 @@ function movers(view, dress, c, models) {
 }
 
 /** Dresses the view. Returns the function that poses everything for a simulation second. */
-export function dressScene(view, { dress = {}, cinema, building, colors, mark, font, models }) {
+export function dressScene(view, { dress = {}, cinema, building, colors, mark, font, models, site = false }) {
+  if (site) { const acts = movers(view, dress, colors, models); return { update: (t) => { for (const a of acts) a(t); }, after() {} }; }
   const group = new Group(); group.name = 'dressing'; view.scene.add(group);
   if (dress.racks?.length) racking(group, dress.racks, colors);
   const wall = facade(view, building, cinema.building ?? {}, dress, colors, mark, font);

@@ -51,7 +51,9 @@ save('sims.json', { sims: { line: { ...own.sims.line, models: { 'prop:arm': 'pri
 for (const f of ['lint.mjs', 'render.mjs', 'player.mjs']) { const r = run(f); assert.equal(r.ok, false, `${f} let a private asset through`); assert.match(r.text, /a public film cannot carry a client's asset/); }
 save('sims.json', own);
 
-must('lint.mjs');
+assert.match(must('lint.mjs'), /asks for a credit/, 'lint names the makers of the models');
+save('film.json', { ...json('film.json'), publish: { ...json('film.json').publish, credits: 'description' } });
+assert.doesNotMatch(must('lint.mjs'), /asks for a credit/);
 const said = must('render.mjs', '--quality', 'draft', ...gpu);
 assert.match(said, /verified: 12 frames/);
 assert.ok(json('out/sim.publish.json').credits.some((c) => /Forklift.*CC BY 4\.0/.test(c.credit)), 'the models are credited');

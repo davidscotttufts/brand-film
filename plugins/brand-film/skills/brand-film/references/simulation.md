@@ -42,12 +42,12 @@ const X = 1.5; // the live door, in metres: npm run sim -- show arrival prints i
 const yard = GFX.sim(document.getElementById('yard'), 'arrival', {
   at: 4, until: 16,
   shots: [
-    { id: 'road', at: 4, sim: [17, 43], title: 'In from the road',
-      camera: { kind: 'follow', target: 'truck:door-live', back: -17, up: 2.6, side: 7, ahead: 4, fov: 34 } },
-    { id: 'dock', at: { word: 'reverses', or: 9 }, sim: [43, 70], title: 'Back onto the door', note: 'At five times real time',
-      camera: { kind: 'crane', target: [X, 1.6, 27], distance: 25, azimuth: 34, fromHeight: 1.8, toHeight: 9, fov: 36 } },
+    { id: 'road', at: 4, sim: [12.6, 17.5], title: 'In from the road',
+      camera: { kind: 'keys', fov: 40, keys: [{ at: 0, position: [-29, 5.2, 79], target: 'truck:door-live' }, { at: 5, position: [-26, 5.8, 79], target: 'truck:door-live' }] } },
+    { id: 'dock', at: { word: 'reverses', or: 9 }, sim: [45, 67], title: 'Back onto the door', note: 'Docking, sped up',
+      camera: { kind: 'keys', fov: 42, keys: [{ at: 0, position: [X + 15.5, 0.5, 49], target: 'truck:door-live' }, { at: 7, position: [X + 8.6, 2.4, 44], target: [X, 1.6, 29] }] } },
   ],
-  pins: [{ on: [X, 5.5, 22.4], text: 'Door 4', note: 'ready to load', from: 11.5, until: 15, lift: 1.2 }],
+  pins: [{ on: [X, 4.2, 22.4], text: 'Door 4', note: 'ready to load', from: 13, until: 15.6, lift: 1.8 }],
   hud: [{ kpi: 'Pallets loaded' }],
 });
 function render(t) { yard(t); /* … */ }
@@ -71,14 +71,22 @@ the film has a voice. A word the narration doesn't say is an error.
 **Cameras.** `orbit` (`around, radius, height, from, to` in degrees), `follow`
 (`target, back, up, side, azimuth, ahead, smooth`; a negative `back` looks at the front), `dolly` (`from, to, target`),
 `crane` (`target, distance, azimuth, fromHeight, toHeight`), `keys` (`keys: [{ at, position, target }]`), `hold`; all take `fov`
-and `transition: { blend, ease, arc }`. Metres; y is up; the yard is at the far
-z. Walls between the camera and an inside target fade by themselves. Every shape
-is reframed for you; `tall: { … }` and `square: { … }` in a shot override camera
-settings for that shape.
+and `transition: { blend, ease, arc }`. Metres; y is up, and 0 is the hall floor (the yard
+is 1.2 m lower); the yard is at the far z. In a key, `position` and `target` are a point or a
+name: `truck:<dock>`, `vehicle:<fleet>/<i>`, `node:<id>`, or `loader:<dock>`, the forklift
+loading that trailer. A camera below the roof gets the hall's lamps, one outside the sky;
+a wall between an outside camera and an inside target clears. Every shape is reframed
+for you; `tall: { … }` and `square: { … }` in a shot override camera settings for that shape.
 
 **Callouts** stay on their object: `on` is a name from `npm run sim -- show`
-(`node:`, `truck:`, `vehicle:`) or a point in metres. `kpi` makes the note a live
-figure. `lift` is how high above the object the line goes.
+(`node:`, `truck:`, `vehicle:`) or a point in metres. `kpi` puts a live figure in the
+note, after its words. `lift` is how high above the object the line goes.
+
+**Credits.** Some of the models are CC BY: their makers must be named. Put
+`GFX.credits(document.getElementById('credits'))` in an element of the end card; it
+fills in the names and the licence. If the film only ever runs with its description, say
+`"publish": { "credits": "description" }` in `film.json` and paste the description from
+`out/<basename>.publish.json`. Lint warns when a film does neither.
 
 **Beside other parts.** The scene is a layer like any other: lower thirds,
 blocks, transitions and `GFX.cue` go on top of it. Keep text off moving objects.
@@ -108,6 +116,27 @@ With reduced motion the simulation waits for Run and cameras hold their framing.
 Small touch screens draw without shadows ("Light drawing"). A browser without
 WebGL shows each shot's picture with the same words, and no Take control.
 
+## The site's look
+
+In `sims.json`, beside `starter` and `params`:
+
+```json
+"arrival": { "starter": "truck-dock", "look": "natural",
+  "theme": { "colors": { "wall": "#dfe3e5", "band": "#1d3a4f", "vest": "#ff7a00" }, "logo": { "src": "assets/sign.png", "width": 9 } },
+  "models": { "forklift": { "src": "models/truck.glb", "reach": 1.1 }, "person": null } }
+```
+
+- `look`: `golden` (the starters' own), `natural`, `interior` or `crisp`, or numbers for
+  `exposure`, `contrast`, `saturation`, `warmth`, `bloom`, `occlusion`, `vignette`, `blur`, `focus`
+  and `interior` (0 sky, 1 lamps), each a value or `[[simulated second, value], …]`. What you
+  leave out follows the camera.
+- `theme`: without it, colours and logo are the brand's. Colours: `wall`, `band`, `roof`, `door`,
+  `floor`, `line`, `walkway`, `steel`, `rack`, `beam`, `yard`, `safety`, `accent`, `vest`, `cab`, `trailer`, `stripe`.
+  `surfaces`: a picture tiled over the `floor`, `wall`, `yard`, `apron` or `grass` (`map`, `tile` in metres).
+- `models`: `tractor`, `trailer`, `forklift`, `agv`, `person`, `pallet`, `case`, or a slot such as
+  `load:tote` or `node:<id>`. `null` gives the plain built-in shape. A tractor of your own says how
+  it lies: `node`, `rotateY` to face +x, `hitch`, `steer` and `wheels` (names of its parts).
+
 ## Your own simulation
 
 `sims.json` takes any openflow3d scenario instead of a starter; `npm run sim`
@@ -119,13 +148,15 @@ checks it and names what is wrong.
 ```
 
 - `scenario`: the layout and flow ([format](https://github.com/davidscotttufts/openflow3d/blob/main/docs/data.md)).
-  `cinema`: the building, the trucks and the hour. `tour`: shots. `dress`: what is
-  only scenery: `racks`, `doors`, `sign`, `people`, `vehicles`, `props`.
-- `models` replaces a part by its name: `tractor`, `forklift`, `vehicle:forklift`,
-  `load:case`, `load:pallet`, `load:tote`; `null` leaves one out. `prop:<name>` is
-  equipment of your own, placed by `dress.props`:
+  `cinema`: the site ([format](https://github.com/davidscotttufts/openflow3d/blob/main/docs/cinema.md)):
+  `"building": { …, "style": "warehouse" }`, `yard`, `interior` (racks, zones, stock), `people`, `loaders`,
+  `trucks`, `wrappers`, `sky`, `look`, `theme`. Copy a starter's from `npm run sim -- show <id> --json`.
+  `tour`: shots. `dress`: what the page places itself: `props`, `vehicles`.
+- `models` as above. `prop:<name>` is equipment of your own, placed by `dress.props`:
   `{ "model": "prop:arm", "at": [3.4, 13], "yaw": 90, "clip": "Pick", "speed": 1 }`.
   A clip in the GLB runs on simulation time.
+- A `cinema` from 1.6, with none of the new parts, is drawn as it was, with its `dress` of
+  `racks`, `doors`, `sign` and `people`.
 - GLB, in metres, y up. Meshopt compression is fine; Draco and KTX2 are not
   supported. A model needs its credit in `asset.copyright`, or in the private manifest.
 

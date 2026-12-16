@@ -33,11 +33,13 @@ export const chaptersText = (list) => list.map((c) => `${c.time} ${c.title}`).jo
 export function publishInfo({ film, takes, duration, credits = [], files = {} }) {
   const p = film.publish ?? {};
   const { chapters: ch, warnings } = chapters(takes, duration);
-  const creditLines = credits.map((c) => c.attribution ?? (c.credit ? `${c.credit}${c.licence && !/^own$/i.test(c.licence) ? ` (${c.licence})` : ''}` : null)).filter(Boolean);
+  const creditLine = (c) => c.attribution ?? (c.credit ? `${c.credit}${c.licence && !/^own$/i.test(c.licence) ? ` (${c.licence})` : ''}` : null);
+  const listed = (kind) => [...new Set(credits.filter((c) => (c.kind === 'model') === kind).map(creditLine).filter(Boolean))], creditLines = listed(false), modelLines = listed(true);
   const description = [
     p.description || (takes[0]?.text ?? ''),
     ch.length ? `\n${chaptersText(ch)}` : '',
     creditLines.length ? `\nFootage and photos:\n${creditLines.join('\n')}` : '',
+    modelLines.length ? `\n3D models:\n${modelLines.join('\n')}` : '',
   ].filter(Boolean).join('\n').trim();
   if (!p.titles?.length) warnings.push('film.json publish.titles is empty; write three title options with the script');
   return {

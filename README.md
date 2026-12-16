@@ -119,7 +119,7 @@ See [`references/motion.md`](plugins/brand-film/skills/brand-film/references/mot
 ## 3D simulations
 
 A truck backing onto its door, a warehouse with the roof off, people picking,
-pallets going into a trailer: simulated, in the brand's colours with its logo on
+pallets going into a trailer: simulated on a furnished site, in the brand's colours with its logo on
 the building, and drawn by the film's own page.
 
 - **Ask in plain words.** Four starters (truck and dock, distribution centre,

@@ -22,7 +22,7 @@
  "captionReplace": {},
  "takes": [
   {
-   "id": "a-yard",
+   "id": "a-yard", "chapter": "The yard",
    "at": 0.8,
    "until": 5.2,
    "scene": "the yard, trucks on their doors",
@@ -36,21 +36,21 @@
    "text": "It swings past its door, and reverses on."
   },
   {
-   "id": "c-centre",
+   "id": "c-centre", "chapter": "The building",
    "at": 16.2,
    "until": 26.4,
    "scene": "the roof lifts off; people pick along the belt",
    "text": "Lift off the roof, and the whole building is at work."
   },
   {
-   "id": "d-pick",
+   "id": "d-pick", "chapter": "Picking",
    "at": 28.2,
    "until": 35.4,
    "scene": "totes come to people at pick stations",
    "text": "Storage brings each tote to a person."
   },
   {
-   "id": "e-pallet",
+   "id": "e-pallet", "chapter": "Pallets",
    "at": 37.2,
    "until": 46.2,
    "scene": "cartons become a wrapped pallet, then a full trailer",

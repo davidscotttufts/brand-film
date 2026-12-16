@@ -116,6 +116,7 @@ What the search does for you:
   (its API terms), and records the credit in `media.lock.json`.
 - **Credits** go into `publish.json`, and `clips/manifest.js` exposes them as
   `window.CLIP_CREDITS` so the end card can show them: `GFX.credits(el, { prefix: 'Footage: ' })`.
+  It names the makers of a simulation's 3D models too.
   Show them on screen whenever the film may play where its description isn't
   seen (a deck, a page, a feed).
 

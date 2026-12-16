@@ -11,7 +11,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { engineTools, howTo, resolveEngine } from './engine.mjs';
-import { buildStarter, starterIds } from './starters.mjs';
+import { starterIds } from './starters.mjs';
+import { PEOPLE, creditsToShow, defineSim, fileName, scriptFiles } from './site.mjs';
 import { PRIVATE, isPrivate, privateAsset, privateUse } from './private.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,21 +20,6 @@ const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const MIME = { '.glb': 'model/gltf-binary', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const dataUrl = (file) => `data:${MIME[extname(file).toLowerCase()] ?? 'application/octet-stream'};base64,${readFileSync(file).toString('base64')}`;
 const js = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
-
-/** The engine's sample models, by the name sims.json uses ("sample:forklift"). Their credits are read from the files. */
-const PEOPLE = ['human-male.glb', 'human-female.glb', ...['african', 'asian', 'european', 'medium'].flatMap((s) => [`skin-female-${s}.webp`, `skin-male-${s}.webp`])];
-export const SAMPLE_MODELS = {
-  people: { people: true },
-  tractor: { src: 'sample:semi-truck' },
-  forklift: { src: 'sample:forklift' },
-  'vehicle:forklift': { src: 'sample:forklift' },
-  'load:case': { src: 'sample:case', tint: false },
-  'load:pallet': { src: 'sample:pallet-load', tint: false },
-  'load:tote': { src: 'sample:eurobox', tint: true },
-};
-/** What each starter is drawn with unless sims.json says otherwise ("models": { "people": null } leaves one out). */
-const DEFAULTS = { 'truck-dock': ['people', 'tractor', 'vehicle:forklift', 'load:pallet'], 'distribution-centre': ['people', 'tractor', 'forklift', 'load:case', 'load:pallet'], 'picking-station': ['people', 'load:tote'], 'pallet-flow': ['people', 'tractor', 'vehicle:forklift', 'load:case', 'load:pallet'] };
-const modelDefaults = (starter) => Object.fromEntries((DEFAULTS[starter] ?? []).map((k) => [k, SAMPLE_MODELS[k]]));
 
 /** The credit a GLB carries in asset.extras.credit or asset.copyright, or null. */
 export function glbCredit(file) {
@@ -49,7 +35,7 @@ export function readSims(dir) {
   const cfg = readJson(join(dir, 'sims.json')), out = {};
   for (const [id, s] of Object.entries(cfg.sims ?? {})) {
     if (!/^[a-z][a-z0-9-]*$/.test(id)) throw new Error(`sims.json: "${id}" must be lower-case words joined by hyphens`);
-    const extra = Object.keys(s).filter((k) => !['starter', 'params', 'scenario', 'cinema', 'dress', 'models', 'tour', 'controls'].includes(k));
+    const extra = Object.keys(s).filter((k) => !['starter', 'params', 'scenario', 'cinema', 'dress', 'models', 'tour', 'controls', 'look', 'theme'].includes(k));
     if (extra.length) throw new Error(`sims.json ${id}: unknown setting ${extra.join(', ')}`);
     if (Boolean(s.starter) === Boolean(s.scenario)) throw new Error(`sims.json ${id}: give a starter (${starterIds.join(', ')}) or a scenario file`);
     out[id] = s;
@@ -74,36 +60,40 @@ export async function gather(dir, engine) {
   const use = privateUse(dir, film);
   if (use.problems.length) throw new Error(use.problems.join('\n'));
   const sample = (name) => { if (!engine.samples) throw new Error(`the sample models are not here: ${howTo()}`); return join(engine.samples, name); };
+  const sampleId = (f) => `sample:${f.replace(/\.\w+$/, '')}`;
+  const addCredit = (ref, credit, own) => credits.set(ref, { id: ref, kind: 'model', credit, licence: own?.licence ?? /CC BY 4\.0|CC0 1\.0/.exec(credit)?.[0] ?? 'see credit', source: /https?:\/\/[^\s)]+/.exec(credit)?.[0] ?? null });
+  const people = () => { for (const f of PEOPLE) if (!files[f]) { files[f] = dataUrl(sample(f)); if (f.endsWith('.glb')) addCredit(sampleId(f), glbCredit(sample(f))); } };
   const add = (ref) => {
-    const path = ref.startsWith('sample:') ? sample(`${ref.slice(7)}.glb`) : filmFile(dir, ref);
+    if (/^sample:people\/?$/.test(ref)) { people(); return null; }
+    const ours = ref.startsWith('sample:'), name = fileName(ref), path = ours ? sample(name) : filmFile(dir, ref);
     if (!existsSync(path)) throw new Error(`no model "${ref}"`);
-    const name = ref.startsWith('sample:') ? `${ref.slice(7)}.glb` : `film/${isPrivate(ref) ? ref.slice(PRIVATE.length) : ref}`;
     if (!files[name]) {
       files[name] = dataUrl(path); read.push(path);
       const own = isPrivate(ref) ? privateAsset(dir, ref) : null, credit = own ? own.credit : glbCredit(path);
-      if (credit) credits.set(ref, { id: ref, credit, licence: own?.licence ?? /CC BY 4\.0|CC0 1\.0/.exec(credit)?.[0] ?? 'see credit', source: /https?:\/\/[^\s)]+/.exec(credit)?.[0] ?? null });
-      else if (!ref.startsWith('sample:')) throw new Error(`${ref}: no credit in the file (asset.copyright); say where it is from in the private manifest, or add one`);
+      if (credit) addCredit(ref, credit, own);
+      else if (!ours && extname(path).toLowerCase() === '.glb') throw new Error(`${ref}: no credit in the file (asset.copyright); say where it is from in the private manifest, or add one`);
     }
     return name;
   };
   const load = (v, what) => { if (v === undefined || typeof v === 'object') return v; const p = filmFile(dir, v); read.push(p); try { return readJson(p); } catch (e) { throw new Error(`${what} ${v}: ${e.message}`); } };
   const core = await import(pathToFileURL(join(engine.dir, 'dist/core/index.js')).href), cin = await import(pathToFileURL(join(engine.dir, 'dist/cinema/script.js')).href);
   for (const [id, s] of Object.entries(sims)) {
-    const def = s.starter ? { starter: s.starter, params: s.params ?? {}, dress: load(s.dress, id) } : { scenario: load(s.scenario, id), cinema: load(s.cinema, id) ?? {}, dress: load(s.dress, id), tour: load(s.tour, id), controls: s.controls };
-    const full = s.starter ? buildStarter(s.starter, s.params) : { scenario: def.scenario, cinema: { cinema: 1, ...def.cinema } };
+    const def = { ...(s.starter ? { starter: s.starter, params: s.params ?? {} } : { scenario: load(s.scenario, id), cinema: load(s.cinema, id) ?? {}, tour: load(s.tour, id), controls: s.controls }), dress: load(s.dress, id), look: s.look, theme: s.theme, models: s.models };
+    const full = defineSim(def);
     const bad = [...core.validateScenario(full.scenario).map((i) => `scenario ${i.path}: ${i.message}`), ...cin.validateCinema(full.cinema, { scenario: full.scenario }).map((i) => `cinema ${i.path}: ${i.message}`)];
     if (bad.length) throw new Error(`sims.json ${id}:\n  ${bad.join('\n  ')}`);
-    def.models = {};
-    for (const [slot, m] of Object.entries({ ...(s.starter ? modelDefaults(s.starter) : {}), ...s.models })) {
-      if (m === null) continue;
+    if (full.site) for (const ref of scriptFiles(full.cinema)) add(ref);
+    // What the page places itself: a film's own props, and every model of a script drawn the 1.6 way.
+    def.placed = {};
+    for (const [slot, m] of Object.entries({ ...(full.dress?.vehicles && full.site ? { forklift: 'sample:forklift' } : {}), ...s.models })) {
+      if (m === null || (full.site && !slot.startsWith('prop:') && !(slot === 'forklift' && full.dress?.vehicles))) continue;
       const spec = typeof m === 'string' ? (m === 'sample:people' ? { people: true } : { src: m }) : { ...m };
-      if (spec.people) { for (const f of PEOPLE) if (!files[f]) { files[f] = dataUrl(sample(f)); if (f.endsWith('.glb')) credits.set(f, { id: `sample:${f.slice(0, -4)}`, credit: glbCredit(sample(f)), licence: 'CC0 1.0', source: null }); } def.models[slot] = { people: true }; continue; }
-      spec.src = add(spec.src);
-      def.models[slot] = spec;
+      if (spec.people) { people(); def.placed[slot] = { people: true }; continue; }
+      def.placed[slot] = { ...spec, src: add(spec.src) };
     }
     out[id] = def;
   }
-  const brand = existsSync(join(dir, 'brand-tokens.resolved.json')) ? readJson(join(dir, 'brand-tokens.resolved.json')).brand ?? {} : {};
+  const tokens = ['brand-tokens.resolved.json', 'brand-tokens.json'].map((f) => join(dir, f)).find((f) => existsSync(f)), brand = (tokens && readJson(tokens).brand) ?? {};
   const logoFile = brand.logo?.onCard ?? brand.logo?.onStage, logo = logoFile && existsSync(join(dir, logoFile)) ? dataUrl(join(dir, logoFile)) : null;
   if (logo) read.push(join(dir, logoFile));
   const man = join(dir, 'narration/manifest.json');
@@ -131,7 +121,7 @@ async function bundle(engine, dir, outfile) {
 }
 
 const hash = (list) => { const h = createHash('sha256'); for (const f of list) h.update(f).update(existsSync(f) ? readFileSync(f) : ''); return h.digest('hex').slice(0, 24); };
-const runtimeFiles = () => ['runtime/index.js', 'runtime/look.js', 'runtime/dress.js', 'starters.mjs', 'build.mjs', 'engine.mjs'].map((f) => join(here, f));
+const runtimeFiles = () => ['runtime/index.js', 'runtime/look.js', 'runtime/dress.js', 'runtime/site.js', 'site.mjs', 'samples.mjs', 'starters.mjs', 'build.mjs', 'engine.mjs'].map((f) => join(here, f));
 
 /** Builds what is missing or stale. Returns { built, credits } (nothing to do for a film without sims.json). */
 export async function ensureSims(dir, { log = () => {}, force = false } = {}) {
@@ -141,11 +131,11 @@ export async function ensureSims(dir, { log = () => {}, force = false } = {}) {
   const out = join(dir, 'sim/build'), stampFile = join(out, 'stamp.json');
   mkdirSync(out, { recursive: true });
   const was = existsSync(stampFile) ? readJson(stampFile) : {};
-  const g = await gather(dir, engine), runtime = `${hash(runtimeFiles())}:${engine.dir}:${engine.version}`, data = hash([...new Set([...g.read, ...runtimeFiles().slice(3)])]) + hash([JSON.stringify(g.logo)]);
+  const g = await gather(dir, engine), runtime = `${hash(runtimeFiles())}:${engine.dir}:${engine.version}`, data = hash([...new Set([...g.read, ...runtimeFiles().slice(4)])]) + hash([JSON.stringify(g.logo)]);
   let built = false;
   if (force || was.runtime !== runtime || !existsSync(join(out, 'sim.js'))) { await bundle(engine, dir, join(out, 'sim.js')); built = true; }
   if (force || was.data !== data || !existsSync(join(out, 'data.js'))) {
-    writeFileSync(join(out, 'data.js'), `// Built by npm run sim from sims.json. Do not edit.\nwindow.SIM_DATA = ${js({ sims: g.sims, files: g.files, logo: g.logo, credits: g.credits })};\nwindow.SIM_WORDS = ${js(g.words)};\n`);
+    writeFileSync(join(out, 'data.js'), `// Built by npm run sim from sims.json. Do not edit.\nwindow.SIM_DATA = ${js({ sims: g.sims, files: g.files, logo: g.logo, credits: g.credits })};\nwindow.SIM_WORDS = ${js(g.words)};\n// The credit each model needs on screen (GFX.credits).\nwindow.SIM_CREDITS = ${js(creditsToShow(g.credits))};\n`);
     built = true;
   }
   if (built) {
