@@ -13459,7 +13459,7 @@ function mountSim(root, el, id, o = {}) {
   const posterOf = (s) => root.SIM_POSTERS?.[`${index}:${s.index}`] ?? null;
   const figuresAt = (s) => (stage ? stage.kpis() : (posterOf(s)?.kpis ?? []));
   const value = (list, g) => { const k = list.find((x) => x.name === (g.kpi ?? g.name)); if (!k && stage) throw new Error(`sim "${id}": no figure "${g.kpi ?? g.name}" (it has ${list.map((x) => x.name).join(', ')})`); return k ? kpiText(k.value, k.unit, g) : '–'; };
-  const pose = (t) => frameFor(stage.poseAt(t), aspect(), { keep: o.keep });
+  const pose = (t) => { const p = stage.poseAt(t), f = frameFor(p, aspect(), { keep: o.keep }); return stage.within?.(p, f) ?? f; };
 
   function draw(t) {
     const s = shotAt(plan, t), reduced = reducedMotion(root), sim = clock(t);
@@ -13474,7 +13474,7 @@ function mountSim(root, el, id, o = {}) {
     let stack = 0;
     for (const c of cards) {
       const k = shown(t, c.p.from, c.p.until, reduced), on = k > 0.001;
-      if (c.p.kpi && on) c.note.textContent = value(figs, { kpi: c.p.kpi });
+      if (c.p.kpi && on) c.note.textContent = [c.p.note, value(figs, { kpi: c.p.kpi })].filter(Boolean).join(' ');
       const a = on && stage ? stage.project(c.p.on, sim, c.p.lift) : null, foot = on && stage && c.p.lift ? stage.project(c.p.on, sim, 0) : a;
       const ok = on && (stage ? a?.front && a.inside : true);
       c.card.style.visibility = ok ? 'visible' : 'hidden'; c.line.style.visibility = c.dot.style.visibility = ok && stage ? 'visible' : 'hidden';
@@ -13874,7 +13874,7 @@ const { startPlayer } = __m[79];
 
 
 
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 
 /** What the catalog says about a scene or transition (no functions): { id, kind, title, summary, fit, ground, params, example, events }. */
 function info(id) {

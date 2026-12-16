@@ -13,8 +13,8 @@ export const SHARED = ['narrate.mjs', 'render.mjs', 'preview.mjs', 'tokens.mjs',
   'lib/transcribe.mjs', 'lib/page.mjs', 'lib/publish.mjs', 'status.mjs', 'source.mjs',
   'clips.mjs', 'shots.mjs', 'study.mjs', 'lib/media.mjs', 'lib/color.mjs', 'blender/turntable.py',
   'lib/recorded.mjs', 'find.mjs', 'lib/stock.mjs', 'lib/keys.mjs',
-  'sim.mjs', 'lib/sim/engine.mjs', 'lib/sim/starters.mjs', 'lib/sim/build.mjs', 'lib/sim/private.mjs',
-  'lib/sim/runtime/index.js', 'lib/sim/runtime/look.js', 'lib/sim/runtime/dress.js'];
+  'sim.mjs', 'lib/sim/engine.mjs', 'lib/sim/samples.mjs', 'lib/sim/site.mjs', 'lib/sim/starters.mjs', 'lib/sim/build.mjs', 'lib/sim/private.mjs',
+  'lib/sim/runtime/index.js', 'lib/sim/runtime/look.js', 'lib/sim/runtime/dress.js', 'lib/sim/runtime/site.js'];
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const TEMPLATE = join(root, 'plugins/brand-film/skills/brand-film/template');
 export const examples = () => readdirSync(join(root, 'examples'), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => join(root, 'examples', d.name));

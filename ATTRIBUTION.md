@@ -52,8 +52,8 @@ film's `sim/build/` and its player folder contain it, with the notices in
 
 Sample models, from openflow3d's `examples/assets`. `npm run sim` prints the ones
 a film uses, and render writes their credits into `out/<basename>.publish.json`:
-**a published film must carry the CC BY credits** (in its description or on the
-end card).
+**a published film must carry the CC BY credits**, on the end card (`GFX.credits`) or
+in its description. Lint warns when it has neither.
 
 | Model | Author | Licence |
 |---|---|---|

@@ -9,9 +9,10 @@ import { Box3, DefaultLoadingManager, Group, Matrix4, Vector3, WebGLRenderer } f
 import { scenarioTimeline } from 'openflow3d';
 import { FlowView, loadModels, peopleSlot } from 'openflow3d/three';
 import { CameraPath, applyCinemaScript, applyQuality, pickQuality, qualityPixelRatio, recordTargets, shotTargets } from 'openflow3d/cinema';
-import { buildStarter } from '../starters.mjs';
+import { defineSim, keepInside } from '../site.mjs';
 import { balance, environment, finishing, surfaces, themeFrom } from './look.js';
 import { dressScene, markTexture } from './dress.js';
+import { brandTheme, docksOf, followCamera, shownKpi, siteAssets } from './site.js';
 
 const DATA = () => globalThis.SIM_DATA ?? { sims: {}, files: {} };
 const PRE = 'sim-file:';
@@ -27,17 +28,7 @@ export function supported() {
 function definition(id, params) {
   const d = DATA().sims[id];
   if (!d) throw new Error(`no simulation "${id}" in sims.json (it has ${Object.keys(DATA().sims).join(', ') || 'none'}); run npm run sim`);
-  const base = d.starter ? buildStarter(d.starter, { ...d.params, ...params }) : { controls: d.controls ?? [], params: {}, scenario: structuredClone(d.scenario), cinema: { cinema: 1, captions: false, ...d.cinema }, dress: d.dress ?? {}, tour: d.tour ?? [] };
-  if (!d.starter) for (const c of base.controls) { const v = params?.[c.key] ?? c.value; base.params[c.key] = v; c.value = v; for (const path of c.sets ?? []) assign(base.scenario, path, v); }
-  return { ...base, dress: { ...base.dress, ...(d.starter ? d.dress : {}) }, models: d.models ?? {} };
-}
-/** Sets nodes.<id>.<field…> in a scenario (what a custom simulation's what-if controls change). */
-function assign(scenario, path, v) {
-  const [head, id, ...rest] = path.split('.');
-  let o = head === 'nodes' ? scenario.nodes.find((n) => n.id === id) : null;
-  if (!o) throw new Error(`what-if: "${path}" is not nodes.<id>.<field>`);
-  while (rest.length > 1) o = o[rest.shift()];
-  o[rest[0]] = v;
+  return defineSim(d, params);
 }
 
 export const tourOf = (id) => definition(id).tour;
@@ -48,7 +39,7 @@ const loaded = new Map();
 function modelsFor(id) {
   if (loaded.has(id)) return loaded.get(id);
   const job = (async () => {
-    const slots = {}, own = {}, files = DATA().files, spec = DATA().sims[id].models ?? {};
+    const slots = {}, own = {}, files = DATA().files, spec = DATA().sims[id].placed ?? {};
     for (const [slot, m] of Object.entries(spec)) {
       const s = m.people ? peopleSlot(PRE) : { ...m, src: PRE + m.src };
       if (slot === 'people') { slots.operator = s; own.people = 'operator'; } else if (/^(tractor|forklift|prop:)/.test(slot)) own[slot] = s; else slots[slot] = s;
@@ -92,20 +83,22 @@ function tractorFrom(truck) {
  * film second to a simulation second: the path reads named targets through it.
  */
 export async function create(el, id, o) {
-  const models = await modelsFor(id), mark = await markTexture({ ...o.logo, font: o.fonts.headline, color: o.colors.stage });
-  return new Stage(el, id, { ...o, models, mark });
+  const def = definition(id, o.params), models = await modelsFor(id), mark = await markTexture({ ...o.logo, font: o.fonts.headline, color: o.colors.stage });
+  const theme = def.site ? brandTheme(o.colors, def.cinema.theme, mark) : null;
+  const assets = def.site ? await siteAssets({ ...def.cinema, theme }, DATA().files, mark) : null;
+  return new Stage(el, id, { ...o, models, mark, theme, assets });
 }
 
 class Stage {
   constructor(el, id, o) {
     Object.assign(this, { el, id, o, params: { ...o.params }, live: false, pickers: [] });
     this.quality = o.quality ?? pickQuality();
-    this.level = o.finish ?? (this.quality === 'phone' || this.quality === 'draft' ? 'none' : 'full');
     this.mount();
   }
 
   mount() {
-    const { el, o } = this, def = (this.def = definition(this.id, this.params));
+    const { el, o } = this, def = (this.def = definition(this.id, this.params)), site = (this.site = def.site);
+    this.level = o.finish ?? (this.quality === 'phone' || this.quality === 'draft' ? 'none' : 'full');
     const phone = this.quality === 'phone', low = phone || this.quality === 'draft'; // low: no shadows, one pixel a pixel
     const renderer = (this.renderer = new WebGLRenderer({ antialias: !phone && this.level === 'none', preserveDrawingBuffer: true, powerPreference: phone ? 'low-power' : 'high-performance' }));
     const raw = renderer.render.bind(renderer);
@@ -114,7 +107,7 @@ class Stage {
     renderer.render = (scene, camera) => {
       // (A target, such as the light's map, is not the screen: that is always drawn.)
       if (quiet && !busy && !renderer.getRenderTarget()) return undefined;
-      if (busy || !this.view || scene !== this.view.scene) return raw(scene, camera);
+      if (site || busy || !this.view || scene !== this.view.scene) return raw(scene, camera);
       busy = true;
       try { this.balance?.(); this.dressing?.after(); this.finish.draw(raw); } finally { busy = false; }
       return undefined;
@@ -125,24 +118,27 @@ class Stage {
     this.view = new FlowView({ container: el, source: this.timeline, renderer, models: models(o), theme: themeFrom(o.colors), autoplay: false, quality: low ? 'low' : 'high', tooltip: true, keyboard: false, strings: { keyboardHelp: '' }, reducedMotion: o.reduced, batch: false });
     const { view } = this;
     view.scene.add(view.perspective);
-    const script = { ...def.cinema, quality: this.quality };
+    const script = { ...def.cinema, quality: this.quality, ...(site ? { theme: o.theme } : {}) };
     delete script.camera;
-    this.off = environment(renderer, view.scene);
-    const film = (this.film = applyCinemaScript(view, script, { scenario: spec, capture: true, reducedMotion: o.reduced }));
-    surfaces(view); this.balance = balance(view);
-    this.finish = finishing(renderer, view.scene, view.perspective, this.level);
-    this.dressing = dressScene(view, { dress: def.dress, cinema: def.cinema, building: film.building, colors: o.colors, mark: o.mark, font: o.fonts.headline, models: o.models });
+    const follow = site ? followCamera(script, spec) : null;
+    // A site is lit and finished by the engine; a plain script the way film 1.6 drew it.
+    if (!site) this.off = environment(renderer, view.scene);
+    const film = (this.film = applyCinemaScript(view, script, { scenario: spec, assets: o.assets, capture: true, reducedMotion: o.reduced }));
+    if (!site) { surfaces(view); this.balance = balance(view); }
+    this.finish = site ? { draw: (d) => d(view.scene, view.perspective), size() {}, dispose() {} } : finishing(renderer, view.scene, view.perspective, this.level);
+    this.dressing = dressScene(view, { dress: site ? { props: def.dress.props, vehicles: def.dress.vehicles } : def.dress, cinema: def.cinema, building: site ? null : film.building, site, colors: o.colors, mark: o.mark, font: o.fonts.headline, models: o.models });
     this.aim();
     // The camera is set here, inside the engine's own frame, after its orbit controls and before walls fade.
     film.cinema.add((t) => {
       this.dressing.update(t);
       const p = this.pose;
-      if (!p || this.live) return;
       const cam = view.perspective;
+      if (!p || this.live) { follow?.(t, cam.position, view.controls.target); return; }
       cam.position.set(p.position.x, p.position.y, p.position.z); cam.up.set(0, 1, 0); cam.lookAt(p.target.x, p.target.y, p.target.z);
       if (cam.fov !== p.fov) { cam.fov = p.fov; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld(true);
       view.controls.target.set(p.target.x, p.target.y, p.target.z);
+      follow?.(t, p.position, p.target);
     });
     this.sized = '';
     this.fit();
@@ -157,11 +153,13 @@ class Stage {
   /** The camera path for these shots, with every named target recorded first so following is smooth and seekable. */
   aim(shots = this.o.shots, clock = this.o.clock) {
     this.o.shots = shots; this.o.clock = clock;
-    const names = shotTargets(shots).filter((n) => n !== 'selected');
-    const pins = (this.o.pins ?? []).filter((p) => typeof p === 'string');
+    const ours = (n) => n !== 'selected' && !n.startsWith('loader:');
+    const names = shotTargets(shots).filter(ours);
+    const pins = (this.o.pins ?? []).filter((p) => typeof p === 'string' && ours(p));
     const all = [...new Set([...names, ...pins])];
     const trucks = this.film.trucks;
-    this.recorded = all.length ? recordTargets(this.def.scenario, all, { until: Math.min(this.def.scenario.duration, this.o.until + 2), step: 0.1, find: trucks?.targetIn }) : () => null;
+    const rec = all.length ? recordTargets(this.def.scenario, all, { until: Math.min(this.def.scenario.duration, this.o.until + 2), step: 0.1, find: trucks?.targetIn }) : () => null;
+    this.recorded = (name, t) => this.film.loaders?.resolve(name, t) ?? rec(name, t);
     this.path = new CameraPath(shots, { resolve: undefined });
     this.path.setResolver((name, t) => this.recorded(name, clock(t)));
   }
@@ -178,14 +176,26 @@ class Stage {
   /** The camera at film second t (the engine's own path), before it is framed for the stage's shape. */
   poseAt(t) { return this.path.at(t, { reduced: this.o.reduced }); }
 
+  /** A pose framed for this stage's shape, kept on the side of the wall it was directed on. */
+  within(from, framed) { return this.site ? { ...framed, position: keepInside({ building: this.def.cinema.building, docks: docksOf(this.def.scenario) }, from.position, framed.position) } : framed; }
+
   /** Draw simulation second `sim` from `pose`. Returns once the frame is on the canvas. */
   draw(sim, pose) {
     this.pose = pose; this.fit();
     // Twice: on the frame a person goes from standing to working, the engine times the
     // new movement by the old one's length. The second pass has the right one, so the
     // pose is the same whichever frame was drawn before.
-    this.hush(() => { this.film.cinema.renderAt(sim); this.film.cinema.renderAt(sim); });
-    this.renderer.render(this.view.scene, this.view.perspective);
+    const { cinema } = this.film;
+    if (!this.site) {
+      this.hush(() => { cinema.renderAt(sim); cinema.renderAt(sim); });
+      this.renderer.render(this.view.scene, this.view.perspective);
+      return;
+    }
+    // The first pass only sets the moment up, without the engine's lens.
+    const lens = cinema.lensOn;
+    cinema.lensOn = false;
+    try { this.hush(() => cinema.renderAt(sim)); } finally { cinema.lensOn = lens; }
+    cinema.renderAt(sim);
   }
 
   /** Where a point in metres, or a named thing at simulation second `sim`, is on the stage (px), and whether it is in front of the camera. */
@@ -197,7 +207,7 @@ class Stage {
     return { x: ((v.x + 1) / 2) * this.width, y: ((1 - v.y) / 2) * this.height, front: depth < 0, inside: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && depth < 0 };
   }
 
-  kpis() { return this.timeline.context.kpis.map((k) => ({ name: k.name, unit: k.unit, value: k.value(this.view.sim) })); }
+  kpis() { const { sim } = this.view; return this.timeline.context.kpis.map((k) => ({ name: k.name, unit: k.unit, value: shownKpi(this.def.scenario.kpis?.find((x) => x.name === k.name), k.value(sim), this.film.loaders, sim.time) })); }
 
   // ---- live: the viewer has it
   get time() { return this.view.time; }

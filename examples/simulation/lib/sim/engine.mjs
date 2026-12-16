@@ -16,10 +16,10 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-export const ENGINE = { commit: '393cf510b47f11879f6546fb5040b23ed021b3b4' };
+export const ENGINE = { commit: 'eb9a17875c8e42a634a83f1f5620876b07a62771' };
 export const REPO = 'https://github.com/davidscotttufts/openflow3d.git';
 /** The commit the sample models come from (with ENGINE.npm, keep the one whose models you reviewed). */
-export const MODELS_COMMIT = ENGINE.commit ?? '393cf510b47f11879f6546fb5040b23ed021b3b4';
+export const MODELS_COMMIT = ENGINE.commit ?? 'eb9a17875c8e42a634a83f1f5620876b07a62771';
 
 export const cacheRoot = (env = process.env) => env.BRAND_FILM_CACHE || join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'brand-film');
 const checkout = (commit, env) => join(cacheRoot(env), `openflow3d-${commit.slice(0, 12)}`);

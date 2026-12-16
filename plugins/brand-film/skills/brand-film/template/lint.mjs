@@ -29,7 +29,9 @@ import { filmLanguages, rulesFor, translatedTakes } from './lib/lang.mjs';
 import { neverSaid, parseHouseStyle } from './lib/housestyle.mjs';
 import { scriptWarnings } from './lib/script.mjs';
 import { privateUse } from './lib/sim/private.mjs';
-import { hasSims, readSims } from './lib/sim/build.mjs';
+import { gather, hasSims, readSims } from './lib/sim/build.mjs';
+import { resolveEngine } from './lib/sim/engine.mjs';
+import { creditProblem } from './lib/sim/site.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cfg = JSON.parse(readFileSync(join(here, 'narration.json'), 'utf8'));
@@ -84,7 +86,12 @@ for (const w of scriptWarnings(cfg.takes)) warn(`${w.id}: ${w.message}`);
 // A client's own assets (references/simulation.md): only in a film marked private, and only through the manifest.
 const filmJson = existsSync(join(here, 'film.json')) ? JSON.parse(readFileSync(join(here, 'film.json'), 'utf8')) : {};
 for (const p of privateUse(here, filmJson).problems) err(p);
-if (hasSims(here)) try { readSims(here); } catch (e) { err(e.message); }
+if (hasSims(here)) try {
+  readSims(here);
+  const engine = resolveEngine(here), html = filmJson.scene ?? 'scene.html';
+  const credit = engine.dir && existsSync(join(here, html)) ? creditProblem((await gather(here, engine)).credits, readFileSync(join(here, html), 'utf8'), filmJson) : null;
+  if (credit) warn(credit);
+} catch (e) { err(e.message); }
 // Translations.
 const spokenRules = (lexicon, id, text) => {
   const spoken = lexicon.toSpoken(text);

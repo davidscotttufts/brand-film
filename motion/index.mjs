@@ -38,7 +38,7 @@ import { startPlayer } from './player.mjs';
 
 export { easing, counter, readability, camera, physics, beat, nav, blocks, cues, registry, simulation, palette, TEST_TOKENS, problems };
 
-export const VERSION = '1.6.0';
+export const VERSION = '1.7.0';
 
 /** What the catalog says about a scene or transition (no functions): { id, kind, title, summary, fit, ground, params, example, events }. */
 export function info(id) {

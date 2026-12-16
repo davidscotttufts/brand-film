@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.7.0
+
+The 3D simulations stand on a furnished site, and name the makers of their models.
+
+- **The four starters** now have a yard at dock height with bays, parked
+  trailers, lights and trees; a hall with racking, floor markings, columns and a
+  polished floor; people at work; a palletizing robot and stretch film; and a
+  forklift that drives each pallet into the trailer. Their names, positions,
+  settings and figures are the same, so shots from 1.6 still work.
+- **Light that follows the camera**: low sun in the yard, lamps in the hall, a
+  shallow focus up close, in the film and while a viewer has control. `"look"` in
+  `sims.json` picks `golden`, `natural`, `interior` or `crisp`, or sets numbers.
+- **`"theme"`** changes the site's colours, surfaces and logo; without it they come
+  from the brand's tokens. `"models"` replaces any part with a model of your own.
+- **Your own scenario** can use all of it: `building.style`, `yard`, `interior`,
+  `people`, `loaders`, `xray`, `look` and `theme` in its `cinema`. One that uses none
+  is drawn as before.
+- **Credits**: `GFX.credits(el)` also names the makers of the 3D models, and lint
+  warns when a film shows models whose licence asks for a credit and none is given.
+- A camera moved back for 9:16 or 1:1 no longer leaves the hall or trailer it was in.
+- The 3D engine moved to a newer pinned commit: run `npm run sim -- setup` once.
+
 ## 1.6.0
 
 3D simulation scenes, drawn by the film's own page with

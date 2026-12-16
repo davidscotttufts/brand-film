@@ -15,6 +15,7 @@ const T = join(dirname(fileURLToPath(import.meta.url)), '../plugins/brand-film/s
 const { STARTERS, buildStarter, starterIds } = await import(join(T, 'lib/sim/starters.mjs'));
 const { manifestProblems, privateAsset, privateUse } = await import(join(T, 'lib/sim/private.mjs'));
 const { ENGINE, howTo, resolveEngine } = await import(join(T, 'lib/sim/engine.mjs'));
+const { asksCredit, creditProblem, creditsToShow, defineSim, insideHall, insideTrailer, isSite, keepInside, lightFor, scriptFiles, shortCredit } = await import(join(T, 'lib/sim/site.mjs'));
 const { readSims } = await import(join(T, 'lib/sim/build.mjs'));
 const { webglArgs } = await import(join(T, 'lib/stage.mjs'));
 const orbit = { kind: 'orbit', around: [0, 0, 0], radius: 10, height: 4 };
@@ -110,6 +111,44 @@ test('starters: each builds, from its smallest settings to its largest, with a t
   assert.throws(() => buildStarter('truck-dock', { doors: 99 }), /from 3 to 8/);
   assert.throws(() => buildStarter('truck-dock', { colour: 1 }), /no setting "colour"/);
   assert.throws(() => buildStarter('airport'), /choose one of/);
+});
+
+test('site: a starter is furnished; its look, theme and models can be changed from sims.json', () => {
+  for (const id of starterIds) { const d = defineSim({ starter: id }); assert.ok(d.site && d.cinema.building.style === 'warehouse' && d.cinema.interior && d.cinema.people.length && (d.cinema.yard || id === 'picking-station'), id); }
+  const d = defineSim({ starter: 'truck-dock', look: 'crisp', theme: { colors: { band: '#112233' }, logo: { src: 'assets/sign.png' } }, models: { 'vehicle:forklift': 'models/truck.glb', people: null } });
+  assert.equal(d.cinema.look.preset, 'crisp'); assert.equal(d.cinema.theme.colors.band, '#112233');
+  assert.equal(d.cinema.models.forklift.src, 'models/truck.glb'); assert.equal(d.cinema.models.person, undefined, 'null leaves the sample out');
+  assert.ok(d.cinema.models.tractor.src.startsWith('sample:'), 'the others stay');
+  const files = scriptFiles(d.cinema); assert.ok(files.includes('models/truck.glb') && files.includes('assets/sign.png'));
+  assert.equal(defineSim({ starter: 'truck-dock' }, { doors: 4 }).params.doors, 4, 'a what-if setting');
+  assert.notEqual(defineSim({ starter: 'truck-dock' }).cinema, defineSim({ starter: 'truck-dock' }).cinema, 'nothing is shared between two builds');
+});
+
+test('site: what a 1.6 film said still works', () => {
+  const plain = defineSim({ scenario: { nodes: [{ id: 'a', type: 'source' }] }, cinema: { building: { x0: 0, x1: 9, z0: 0, z1: 9 } }, dress: { sign: { at: 3 } } });
+  assert.equal(plain.site, false, 'a custom scenario with none of the new parts is drawn as it was'); assert.deepEqual(plain.dress, { sign: { at: 3 } }); assert.equal(plain.cinema.models, undefined);
+  assert.ok(isSite({ yard: {} }) && !isSite({ building: {} }) && !isSite(undefined));
+  const d = defineSim({ starter: 'truck-dock', dress: { sign: { at: 3 }, racks: [{ x: 1, z: 2, length: 8 }], people: [], props: [{ model: 'prop:arm' }] } });
+  assert.deepEqual(d.cinema.building.sign, { at: 3 }); assert.deepEqual(d.cinema.people, []); assert.deepEqual([d.cinema.interior.racks.length, d.cinema.interior.racks[0].x1], [1, 9]);
+  assert.deepEqual(Object.keys(d.dress), ['props'], 'the page still places the props');
+});
+
+test('site: the light is the hall\'s indoors and the sky\'s outside, from the camera alone', () => {
+  const building = { x0: -20, x1: 20, z0: -20, z1: 20, height: 10 }, docks = [{ x: 0, z: 20, yaw: -90 }], base = { exposure: 1, warmth: 0.2 }, p = (x, y, z) => ({ x, y, z });
+  assert.equal(insideHall(building, p(0, 2, 0)), 1); assert.equal(insideHall(building, p(0, 2, 25)), 0); assert.equal(insideHall(building, p(0, 12, 0)), 0);
+  assert.equal(insideTrailer(docks, p(0, 2, 26)), 1); assert.equal(insideTrailer(docks, p(3, 2, 26)), 0); assert.equal(insideTrailer(docks, p(0, 2, 34)), 0, 'past the nose');
+  const site = { building, docks }, inside = lightFor(site, p(0, 2, 0), p(0, 1, 2), base), outside = lightFor(site, p(0, 2, 60), p(0, 1, 30), base);
+  assert.deepEqual([inside.interior, inside.exposure], [1, 0.7]); assert.deepEqual([outside.interior, outside.exposure, outside.blur], [0, 1, 0]); assert.ok(inside.blur > 0.3);
+  const to = keepInside(site, p(0, 2, 10), p(0, 2, 40)); assert.ok(to.z > 15 && insideHall(building, to) > 0.9, 'a narrow picture does not back out through the wall');
+  const van = keepInside(site, p(0, 2, 30), p(0, 2, 40)); assert.ok(van.z > 30 && van.z < 33.4);
+  assert.deepEqual(keepInside(site, p(0, 2, 30), p(0, 2, 31)), p(0, 2, 31)); assert.deepEqual(keepInside(site, p(0, 9, 60), p(0, 9, 90)), p(0, 9, 90));
+});
+
+test('credits: CC BY models are named on screen, or lint says who is missing', () => {
+  const cc = { licence: 'CC BY 4.0', credit: '"Fork_lift" by Ann (https://example.com), CC BY 4.0, scaled' }, free = { licence: 'CC0 1.0', credit: 'Cartons' };
+  assert.ok(asksCredit(cc) && !asksCredit(free)); assert.equal(shortCredit(cc), '“Fork lift” by Ann'); assert.deepEqual(creditsToShow([cc, free]), [{ text: '“Fork lift” by Ann', licence: 'CC BY 4.0' }]);
+  assert.match(creditProblem([cc], '<div></div>'), /asks for a credit.*by Ann/); assert.equal(creditProblem([free], ''), null);
+  assert.equal(creditProblem([cc], 'GFX.credits(el)'), null); assert.equal(creditProblem([cc], '<p>Forklift: Ann</p>'), null); assert.equal(creditProblem([cc], '', { publish: { credits: 'description' } }), null);
 });
 
 const folder = (files) => { const d = mkdtempSync(join(tmpdir(), 'bf-sim-')); for (const [f, v] of Object.entries(files)) { mkdirSync(dirname(join(d, f)), { recursive: true }); writeFileSync(join(d, f), typeof v === 'string' ? v : JSON.stringify(v)); } return d; };
