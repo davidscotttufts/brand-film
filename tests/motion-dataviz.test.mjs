@@ -11,6 +11,7 @@ import { problems } from '../motion/schema.mjs';
 import { TEST_TOKENS } from '../motion/tokens.mjs';
 import chart, { chartModel, chartLayout, barGrowth } from '../motion/scenes/dataviz/annotated-chart.mjs';
 import paperCard from '../motion/scenes/cards/paper-card.mjs';
+import { CLASSIC_PENCIL } from '../motion/scenes/dataviz/engine.mjs';
 
 const src = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -46,6 +47,17 @@ function bars(params, phase) {
   const m = chartModel(brand(chart, params)), L = chartLayout(m), tape = tapeAt(chart, params, phase);
   return m.rows.map((_, i) => tape.filter((op) => op[0] === 'fillRect' && op[1] === r3(L.bx(i)) && op[3] === r3(L.bw)));
 }
+
+test('annotated-chart: pencilStyle classic draws the school pencil, and only its colours are fixed', () => {
+  const classic = { ...chart.example, pencilStyle: 'classic' };
+  assert.deepEqual(checkScene(withExample(chart, classic)), []);
+  const allowed = new Set(Object.values(CLASSIC_PENCIL).map((c) => c.toLowerCase()));
+  const fixed = fixedColours(withExample(chart, classic), { phases: [0.45, 0.5, 0.55, 0.6] });
+  assert.ok(fixed.length > 0, 'the classic pencil shows at these phases');
+  assert.deepEqual(fixed.filter((c) => !allowed.has(String(c).toLowerCase())), []);
+  // And the brand pencil, at the same phases, has no fixed colour at all.
+  assert.deepEqual(fixedColours(chart, { phases: [0.45, 0.5, 0.55, 0.6] }), []);
+});
 
 test('annotated-chart: line charts, negative bars and the sequential and mono ramps conform too', () => {
   for (const params of [lineParams, negParams, { ...chart.example, ramp: 'sequential' }, { ...chart.example, ramp: 'mono', camera: false, pencil: false, texture: false }]) {

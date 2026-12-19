@@ -13,7 +13,9 @@
  * What changed: the film's fixed 75 s beat grid and its single dataset are
  * replaced by a phase-driven schedule (Lemo seconds t = phase × durationSeconds;
  * only the dot pop/ripple and pencil timing are in seconds) and by params:
- * data as a chart (rows of { label, value }), labels, note and ramp choice.
+ * data as a chart (rows of { label, value }), labels, note and ramp choice;
+ * the pencil is a #2 pencil in the brand's colours (pencilStyle 'classic' for the
+ * school-pencil yellow) and writes at half Lemo's speed.
  * Colours and faces come from the brand's tokens (style). No demo data, copy,
  * fonts or images were copied.
  * Honesty: a bar's drawn height is value × growth with growth in [0, 1] from a
@@ -50,7 +52,7 @@ export const schema = {
     lines: { type: 'array', maxItems: MAX_LINES, items: { type: 'object', additionalProperties: false, required: ['name', 'values'], properties: { name: { type: 'string', pattern: '\\S', maxLength: 16 }, values: { type: 'array', minItems: 2, maxItems: MAX_ROWS, items: numeric } } } },
     highlight: { type: 'object', additionalProperties: false, properties: { row: { type: 'integer', minimum: 0, maximum: MAX_ROWS - 1 }, rowLabel: { type: 'string', maxLength: 16 }, line: { type: 'integer', minimum: 0, maximum: MAX_LINES - 1 }, note: text(60) } },
     format: { type: 'object', additionalProperties: false, properties: { decimals: { type: 'integer', minimum: 0, maximum: 4 }, prefix: text(4), suffix: text(12) } },
-    valueLabels: { type: 'boolean' }, pencil: { type: 'boolean' }, camera: { type: 'boolean' }, texture: { type: 'boolean' },
+    valueLabels: { type: 'boolean' }, pencil: { type: 'boolean' }, pencilStyle: { type: 'string', enum: ['brand', 'classic'] }, camera: { type: 'boolean' }, texture: { type: 'boolean' },
     ramp: { type: 'string', enum: ['diverging', 'sequential', 'mono'] }, rampCenter: numeric,
   },
 };
@@ -61,8 +63,9 @@ export const schema = {
 // Lemo's original ran to .94, leaving the note half-written and the pencil on the
 // chart for most of the hold.
 export const REVEAL_END = 0.68;
-const LEMO = { title: [0, .14], axis: [.03, .16], ticks: [.08, .2], grow: [.14, .58], line: [.2, .62], ring: [.62, .7], leader: [.69, .75], note: [.74, .86], caption: [.84, .94] };
-const K = REVEAL_END / 0.94;
+// The pencil's part (ring, leader, note) runs at half Lemo's speed, so its writing can be followed.
+const LEMO = { title: [0, .14], axis: [.03, .16], ticks: [.08, .2], grow: [.14, .58], line: [.2, .62], ring: [.62, .78], leader: [.76, .88], note: [.86, 1.1], caption: [1.04, 1.12] };
+const K = REVEAL_END / 1.12;
 export const SCHEDULE = Object.freeze(Object.fromEntries(Object.entries(LEMO).map(([k, [a, b]]) => [k, Object.freeze([a * K, b * K])])));
 const BAR_LAG = .25;
 const win = ([a, b], phase) => clamp((phase - a) / (b - a));
@@ -118,7 +121,7 @@ export function chartModel(params) {
     fonts: params.faces,
     D: params.durationSeconds ?? 8, seed: params.seed ?? 1, valueLabels: params.valueLabels ?? true,
     title: params.title ?? '', kicker: params.kicker ?? '', caption: params.caption ?? '',
-    pencil: params.pencil ?? true, camera: params.camera ?? true, texture: params.texture ?? true,
+    pencil: params.pencil ?? true, pencilStyle: params.pencilStyle ?? 'brand', camera: params.camera ?? true, texture: params.texture ?? true,
   };
 }
 
@@ -240,11 +243,11 @@ function draw(g, m, phase, width, height) {
       });
     }
     // The pencil: comes in lifted, writes, leaves lifted.
-    const t0 = SCHEDULE.ring[0] - .04, t1 = (lines.length ? SCHEDULE.note[1] : SCHEDULE.ring[1]) + .06;
+    const t0 = SCHEDULE.ring[0] - .07, t1 = (lines.length ? SCHEDULE.note[1] : SCHEDULE.ring[1]) + .1;
     if (m.pencil && phase > t0 && phase < t1) {
-      const enter = ease('smooth', win([t0, SCHEDULE.ring[0]], phase)), exit = ease('smooth', win([t1 - .06, t1], phase));
+      const enter = ease('smooth', win([t0, SCHEDULE.ring[0]], phase)), exit = ease('smooth', win([t1 - .1, t1], phase));
       const at = tip ?? ring[0], away = 1 - enter + exit, lift = clamp(away + (writing ? 0 : .15));
-      drawPencil(g, { tip: [at[0] + away * 520, at[1] + away * 380], s: .7, lift, colors: { blue: ink, red: m.col.accent, wood: m.col.wood, shadow: m.col.shadow }, ang: .62 + Math.sin(sec * 3) * .02 * (writing ? 1 : 0) });
+      drawPencil(g, { tip: [at[0] + away * 620, at[1] + away * 450], s: 1, lift, colors: { blue: ink, red: m.col.accent, wood: m.col.wood, shadow: m.col.shadow, classic: m.pencilStyle === 'classic' }, ang: .62 + Math.sin(sec * 3) * .02 * (writing ? 1 : 0) });
     }
   }
   g.restore();

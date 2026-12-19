@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- **The annotated chart's pencil is a #2 pencil.** Lemo's two-colour editing
+  pencil was a stick 58 times longer than it was wide. It is now a #2 pencil:
+  a hexagonal body with three faces showing, a sharpened wood cone, a graphite
+  point, a crimped ferrule and an eraser. It is worn to about half its length
+  (13:1), so the whole pencil, eraser included, stays in frame while it writes,
+  and drawn larger. By default every colour comes from the brand: the body is
+  the accent, the point the annotation ink, and the ferrule and eraser are mixed
+  from the brand's shadow and accent. `pencilStyle: 'classic'` draws the
+  school-pencil yellow, cedar and pink instead. A test pins that only those
+  colours are fixed, and only when that style is chosen.
+- **The pencil writes at half speed.** Its part of the chart (ring, leader,
+  note) runs at half Lemo's speed, so the writing can be followed; every reveal
+  still ends by `REVEAL_END`. The annotated chart's goldens move.
+
 ## 1.7.0
 
 The 3D simulations stand on a furnished site, and name the makers of their models.

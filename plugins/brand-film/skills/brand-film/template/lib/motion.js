@@ -3837,22 +3837,52 @@ function inkBar(g, x, y0, w, y1, o = {}) {
   }
 }
 
-// ---------- the two-colour pencil (Lemo's red-blue pencil, in the brand's colours) ----------
+// ---------- the pencil (Lemo's red-blue pencil, now a #2 pencil) ----------
+// A #2 pencil, worn to about half its length (about 13:1, a new one is 27:1) so the whole of it,
+// eraser included, stays in frame while it writes. In design units with x along the axis from the
+// point: graphite point, sharpened wood cone, hexagonal body (three faces show), crimped metal
+// ferrule, eraser. By default every colour comes from the brand: the body is the accent, the point
+// the annotation ink, the cone the paper's wood, the ferrule and eraser mixed from the brand's
+// shadow and accent. `classic` (the scene's pencilStyle: 'classic') draws the school-pencil yellow,
+// cedar and pink instead: the one place a scene may draw colours the brand did not supply.
+const PENCIL = Object.freeze({ width: 40, point: 18, cone: 118, body: 260, ferrule: 70, eraser: 38 });
+const CLASSIC_PENCIL = Object.freeze({ body: '#f2b81d', bodyLight: '#fbd65a', bodyDark: '#c98f0c', graphite: '#3b3a38', ferrule: '#c9c6bd', ferruleDark: '#8f8b80', eraser: '#e98f96', eraserDark: '#c96f78', wood: '#e8c393', woodDark: '#c99a62' });
+function pencilColors(colors) {
+  if (colors.classic) return CLASSIC_PENCIL;
+  const body = colors.red, sh = colors.shadow;
+  return {
+    body, bodyLight: mix(body, '#ffffff', 0.3), bodyDark: mix(body, sh, 0.3),
+    graphite: mix(colors.blue, sh, 0.35),
+    ferrule: mix(sh, '#ffffff', 0.72), ferruleDark: mix(sh, '#ffffff', 0.42),
+    eraser: mix(body, '#ffffff', 0.55), eraserDark: mix(body, '#ffffff', 0.32),
+    wood: colors.wood, woodDark: mix(colors.wood, sh, 0.3),
+  };
+}
 function pencilBody(g, end, axisScale, colors, silhouette) {
-  const Lg = 16, Lw = 58, Wd = 24, len = 1400;
+  const { width: Wd, point: Lg, cone: Lc, body: Lb, ferrule: Lf, eraser: Le } = PENCIL, h = Wd / 2, C = pencilColors(colors);
   const paint = c => silhouette || c;
+  const x0 = Lg + Lc, x1 = x0 + Lb, x2 = x1 + Lf, x3 = x2 + Le;
   g.save(); g.scale(axisScale, 1);
-  const cA = end === 'red' ? colors.red : colors.blue, cB = end === 'red' ? colors.blue : colors.red;
-  g.fillStyle = paint(cA); g.fillRect(Lg + Lw - 2, -Wd / 2, len * .5, Wd);
-  g.fillStyle = paint(cB); g.fillRect(Lg + Lw - 2 + len * .5, -Wd / 2, len * .5, Wd);
+  // Body: three hex faces, light, mid, dark, and a thin dark line between them.
+  const faces = [[-h, -h / 3, C.bodyLight], [-h / 3, h / 3, C.body], [h / 3, h, C.bodyDark]];
+  for (const [a, b, c] of faces) { g.fillStyle = paint(c); g.fillRect(x0 - 1, a, Lb + 2, b - a); }
+  if (!silhouette) { g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x0, -h / 3 - .75, Lb, 1.5); g.fillRect(x0, h / 3 - .75, Lb, 1.5); }
+  // Ferrule: metal band with crimp lines, then the eraser with a rounded end.
+  g.fillStyle = paint(C.ferrule); g.fillRect(x1, -h - 1, Lf, Wd + 2);
   if (!silhouette) {
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(Lg + Lw - 2, -Wd / 2 + 3, len, 5);
-    g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(Lg + Lw - 2, Wd / 2 - 6, len, 6);
+    g.fillStyle = C.ferruleDark;
+    for (const f of [.12, .2, .8, .88]) g.fillRect(x1 + Lf * f, -h - 1, 3, Wd + 2);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x1, -h + 3, Lf, 4);
   }
-  g.fillStyle = paint(colors.wood); g.beginPath(); g.moveTo(Lg * .9, -3.2); g.lineTo(Lg + Lw, -Wd / 2);
-  for (let i = 0; i <= 6; i++) g.lineTo(Lg + Lw + (i % 2 ? 5 : 0), -Wd / 2 + Wd * i / 6); g.lineTo(Lg * .9, 3.2); g.closePath(); g.fill();
-  if (!silhouette) { g.fillStyle = withAlpha(mix(colors.wood, colors.shadow, 0.4), 0.25); g.beginPath(); g.moveTo(Lg * .9, 1); g.lineTo(Lg + Lw, Wd / 2 - 2); g.lineTo(Lg + Lw, Wd / 2); g.lineTo(Lg * .9, 3.2); g.fill(); }
-  g.fillStyle = paint(end === 'red' ? colors.red : colors.blue); g.beginPath(); g.moveTo(0, 0); g.lineTo(Lg, -3.6); g.lineTo(Lg, 3.6); g.closePath(); g.fill();
+  g.fillStyle = paint(C.eraser); g.beginPath(); g.moveTo(x2, -h); g.lineTo(x3 - 8, -h); g.quadraticCurveTo(x3, -h, x3, -h + 8); g.lineTo(x3, h - 8); g.quadraticCurveTo(x3, h, x3 - 8, h); g.lineTo(x2, h); g.closePath(); g.fill();
+  if (!silhouette) { g.fillStyle = C.eraserDark; g.fillRect(x2, h / 3, Le - 4, h * 2 / 3); }
+  // Sharpened cone: bare wood, scalloped where the paint stops.
+  g.fillStyle = paint(C.wood); g.beginPath(); g.moveTo(Lg, -4.5); g.lineTo(x0, -h);
+  for (let i = 1; i <= 6; i++) g.quadraticCurveTo(x0 + 7, -h + Wd * (i - .5) / 6, x0, -h + Wd * i / 6);
+  g.lineTo(Lg, 4.5); g.closePath(); g.fill();
+  if (!silhouette) { g.fillStyle = C.woodDark; g.beginPath(); g.moveTo(Lg, 1.5); g.lineTo(x0, h / 3); g.lineTo(x0, h); g.lineTo(Lg, 4.5); g.closePath(); g.fill(); }
+  // Graphite point.
+  g.fillStyle = paint(C.graphite); g.beginPath(); g.moveTo(0, 0); g.lineTo(Lg, -4.5); g.lineTo(Lg, 4.5); g.closePath(); g.fill();
   g.restore();
 }
 /** The pencil, tip at `tip`, body extending along `ang`; lift 0..1 raises it (bigger, shadow farther). */
@@ -3894,6 +3924,7 @@ __x["W"] = W;
 __x["H"] = H;
 __x["rgb"] = rgb;
 __x["quadPath"] = quadPath;
+__x["CLASSIC_PENCIL"] = CLASSIC_PENCIL;
 return __x;
 })();
 
@@ -3916,7 +3947,9 @@ const __x = {};
  * What changed: the film's fixed 75 s beat grid and its single dataset are
  * replaced by a phase-driven schedule (Lemo seconds t = phase × durationSeconds;
  * only the dot pop/ripple and pencil timing are in seconds) and by params:
- * data as a chart (rows of { label, value }), labels, note and ramp choice.
+ * data as a chart (rows of { label, value }), labels, note and ramp choice;
+ * the pencil is a #2 pencil in the brand's colours (pencilStyle 'classic' for the
+ * school-pencil yellow) and writes at half Lemo's speed.
  * Colours and faces come from the brand's tokens (style). No demo data, copy,
  * fonts or images were copied.
  * Honesty: a bar's drawn height is value × growth with growth in [0, 1] from a
@@ -3950,7 +3983,7 @@ const schema = {
     lines: { type: 'array', maxItems: MAX_LINES, items: { type: 'object', additionalProperties: false, required: ['name', 'values'], properties: { name: { type: 'string', pattern: '\\S', maxLength: 16 }, values: { type: 'array', minItems: 2, maxItems: MAX_ROWS, items: numeric } } } },
     highlight: { type: 'object', additionalProperties: false, properties: { row: { type: 'integer', minimum: 0, maximum: MAX_ROWS - 1 }, rowLabel: { type: 'string', maxLength: 16 }, line: { type: 'integer', minimum: 0, maximum: MAX_LINES - 1 }, note: text(60) } },
     format: { type: 'object', additionalProperties: false, properties: { decimals: { type: 'integer', minimum: 0, maximum: 4 }, prefix: text(4), suffix: text(12) } },
-    valueLabels: { type: 'boolean' }, pencil: { type: 'boolean' }, camera: { type: 'boolean' }, texture: { type: 'boolean' },
+    valueLabels: { type: 'boolean' }, pencil: { type: 'boolean' }, pencilStyle: { type: 'string', enum: ['brand', 'classic'] }, camera: { type: 'boolean' }, texture: { type: 'boolean' },
     ramp: { type: 'string', enum: ['diverging', 'sequential', 'mono'] }, rampCenter: numeric,
   },
 };
@@ -3961,8 +3994,9 @@ const schema = {
 // Lemo's original ran to .94, leaving the note half-written and the pencil on the
 // chart for most of the hold.
 const REVEAL_END = 0.68;
-const LEMO = { title: [0, .14], axis: [.03, .16], ticks: [.08, .2], grow: [.14, .58], line: [.2, .62], ring: [.62, .7], leader: [.69, .75], note: [.74, .86], caption: [.84, .94] };
-const K = REVEAL_END / 0.94;
+// The pencil's part (ring, leader, note) runs at half Lemo's speed, so its writing can be followed.
+const LEMO = { title: [0, .14], axis: [.03, .16], ticks: [.08, .2], grow: [.14, .58], line: [.2, .62], ring: [.62, .78], leader: [.76, .88], note: [.86, 1.1], caption: [1.04, 1.12] };
+const K = REVEAL_END / 1.12;
 const SCHEDULE = Object.freeze(Object.fromEntries(Object.entries(LEMO).map(([k, [a, b]]) => [k, Object.freeze([a * K, b * K])])));
 const BAR_LAG = .25;
 const win = ([a, b], phase) => clamp((phase - a) / (b - a));
@@ -4018,7 +4052,7 @@ function chartModel(params) {
     fonts: params.faces,
     D: params.durationSeconds ?? 8, seed: params.seed ?? 1, valueLabels: params.valueLabels ?? true,
     title: params.title ?? '', kicker: params.kicker ?? '', caption: params.caption ?? '',
-    pencil: params.pencil ?? true, camera: params.camera ?? true, texture: params.texture ?? true,
+    pencil: params.pencil ?? true, pencilStyle: params.pencilStyle ?? 'brand', camera: params.camera ?? true, texture: params.texture ?? true,
   };
 }
 
@@ -4140,11 +4174,11 @@ function draw(g, m, phase, width, height) {
       });
     }
     // The pencil: comes in lifted, writes, leaves lifted.
-    const t0 = SCHEDULE.ring[0] - .04, t1 = (lines.length ? SCHEDULE.note[1] : SCHEDULE.ring[1]) + .06;
+    const t0 = SCHEDULE.ring[0] - .07, t1 = (lines.length ? SCHEDULE.note[1] : SCHEDULE.ring[1]) + .1;
     if (m.pencil && phase > t0 && phase < t1) {
-      const enter = ease('smooth', win([t0, SCHEDULE.ring[0]], phase)), exit = ease('smooth', win([t1 - .06, t1], phase));
+      const enter = ease('smooth', win([t0, SCHEDULE.ring[0]], phase)), exit = ease('smooth', win([t1 - .1, t1], phase));
       const at = tip ?? ring[0], away = 1 - enter + exit, lift = clamp(away + (writing ? 0 : .15));
-      drawPencil(g, { tip: [at[0] + away * 520, at[1] + away * 380], s: .7, lift, colors: { blue: ink, red: m.col.accent, wood: m.col.wood, shadow: m.col.shadow }, ang: .62 + Math.sin(sec * 3) * .02 * (writing ? 1 : 0) });
+      drawPencil(g, { tip: [at[0] + away * 620, at[1] + away * 450], s: 1, lift, colors: { blue: ink, red: m.col.accent, wood: m.col.wood, shadow: m.col.shadow, classic: m.pencilStyle === 'classic' }, ang: .62 + Math.sin(sec * 3) * .02 * (writing ? 1 : 0) });
     }
   }
   g.restore();
